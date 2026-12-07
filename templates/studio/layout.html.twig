@@ -1,0 +1,33 @@
+{% set pbLocale = app.request.locale|default('en') %}
+{% set pbDir = (pbLocale starts with 'ar' or pbLocale starts with 'he' or pbLocale starts with 'fa' or pbLocale starts with 'ur') ? 'rtl' : 'ltr' %}
+<!DOCTYPE html>
+<html lang="{{ pbLocale }}" dir="{{ pbDir }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="{{ asset('@liveux/page-builder-bundle/images/liveux-icon.png') }}">
+    <title>{% block title %}LiveUX PageBuilder Studio{% endblock %}</title>
+    <link rel="stylesheet" href="{{ asset('@liveux/page-builder-bundle/styles/page-builder.css') }}">
+    {% block stylesheets %}{% endblock %}
+    {% block javascripts %}
+        <script defer src="{{ asset('@liveux/page-builder-bundle/frontend/page-builder-frontend.js') }}"></script>
+        {% block importmap %}{{ importmap('app') }}{% endblock %}
+    {% endblock %}
+</head>
+<body class="pb-studio-body">
+    <header class="pb-studio-nav">
+        <a href="{{ path('liveux_page_builder_studio_index') }}" class="pb-studio-brand">
+            <img src="{{ asset('@liveux/page-builder-bundle/images/liveux-wordmark.jpg') }}" alt="LiveUX" class="pb-studio-logo" width="83" height="32">
+            <span>PageBuilder</span>
+            <span class="pb-pill">Studio</span>
+        </a>
+        <div class="pb-studio-nav-actions">
+            <a href="{{ path('liveux_page_builder_studio_index') }}" class="pb-btn pb-studio-link-btn">All Pages</a>
+            <a href="/" class="pb-btn pb-studio-link-btn">View Site →</a>
+        </div>
+    </header>
+    <main class="pb-studio-main">
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

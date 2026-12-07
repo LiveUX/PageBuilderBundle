@@ -1,0 +1,65 @@
+{% set activeSlides = data.slides|default([])|filter(s => (s.active ?? true)) %}
+{% set arClass = data.aspectRatio|default('5/2')|replace({'/': '-'}) %}
+{% set trMode = data.transition|default('fade') == 'slide' ? 'slide' : 'fade' %}
+<section
+    data-pb-block-id="{{ block.id }}"
+    data-pb-block-type="{{ block.type }}"
+    class="pb-core-hero pb-hero-ar-{{ arClass }} pb-hero-tr-{{ trMode }}"
+    data-pb-hero-index="0"
+    data-pb-hero-transition="{{ trMode }}"
+    data-pb-hero-autoplay="{{ data.autoplay|default(false) and not is_editor|default(false) ? '1' : '0' }}"
+    data-pb-hero-interval="{{ data.intervalMs|default(5000) }}"
+    {% if activeSlides|length > 1 %}role="region" aria-roledescription="carousel" aria-label="{{ pb_trans('page_builder.blocks.core_hero_slider', 'Hero Slider') }}"{% endif %}
+>
+    {% if activeSlides is not empty %}
+        {% for slide in activeSlides %}
+            <div class="pb-core-hero-slide {{ loop.first ? 'pb-slide-active' : '' }}" data-pb-slide-index="{{ loop.index0 }}">
+                {% set desktopUrl = slide.desktopImage ? pb_image_url(slide.desktopImage, 'hero') : null %}
+                {% set mobileUrl = slide.mobileImage ? pb_image_url(slide.mobileImage, 'hero') : null %}
+                {% if desktopUrl %}
+                    <picture>
+                        {% if mobileUrl %}
+                            <source media="(max-width: 640px)" srcset="{{ mobileUrl }}">
+                        {% endif %}
+                        <img
+                            src="{{ desktopUrl }}"
+                            alt="{{ slide.alt|default(slide.title|default('')) }}"
+                            {% if is_first|default(false) and loop.first %}loading="eager" fetchpriority="high" decoding="sync"{% else %}loading="lazy" decoding="async"{% endif %}
+                            class="pb-core-hero-img"
+                        />
+                    </picture>
+                {% endif %}
+                <div class="pb-core-hero-content">
+                    {% if slide.badge %}<span class="pb-pill">{{ slide.badge }}</span>{% endif %}
+                    {% if slide.title %}<h2>{{ slide.title }}</h2>{% endif %}
+                    {% if slide.subtitle %}<p>{{ slide.subtitle }}</p>{% endif %}
+                    {% if slide.ctaLabel and slide.ctaUrl %}
+                        <a
+                            href="{{ is_editor|default(false) ? '#' : slide.ctaUrl }}"
+                            class="pb-btn pb-btn-primary"
+                            {% if is_editor|default(false) %}data-pb-editor-inert="1"{% endif %}
+                        >{{ slide.ctaLabel }} →</a>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+
+        {% if activeSlides|length > 1 %}
+            <div class="pb-core-hero-nav">
+                <button
+                    type="button"
+                    class="pb-hero-nav-btn"
+                    aria-label="Previous slide"
+                    data-pb-hero-nav="prev"
+                >‹</button>
+                <span class="pb-hero-nav-count" data-pb-hero-counter>1 / {{ activeSlides|length }}</span>
+                <button
+                    type="button"
+                    class="pb-hero-nav-btn"
+                    aria-label="Next slide"
+                    data-pb-hero-nav="next"
+                >›</button>
+            </div>
+        {% endif %}
+    {% endif %}
+</section>

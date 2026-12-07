@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 'Salva bozza'
+    publish: Pubblica
+    outline: Livelli
+    settings: Impostazioni
+    add_block: 'Aggiungi blocco'
+    auditor: 'Auditor pagina'
+    empty_canvas: 'Nessuna sezione ancora. Aggiungi il tuo primo blocco dalla libreria.'
+    undo: Annulla
+    unsaved: 'Non salvato'
+    history: Cronologia
+    json: JSON
+    layer_tree: 'Struttura livelli'
+    block_library: 'Libreria blocchi'
+    columns_slots: 'Colonne / Slot'
+    visibility_schedule: 'Visibilità, Pianificazione e Nota'
+    restore: Ripristina
+    close: Chiudi
+    hierarchy:
+        search: Cerca...
+        only_visible: 'Solo visibili'
+        show_selected: 'Mostra selezionati'
+        hide_selected: 'Nascondi selezionati'
+        change_cover: 'Cambia copertina'
+    countdown:
+        days: Giorni
+        hours: Ore
+        minutes: Min
+        seconds: Sec
+    video:
+        play: 'Riproduci video'
+    picker:
+        search: Cerca…
+        no_results: 'Nessun risultato.'
+        remove: Rimuovi
+    seo: SEO
+    seo_settings: 'SEO pagina e condivisione social'
+    seo_title: 'Meta titolo'
+    seo_title_placeholder: 'Titolo <title> e og:title personalizzato'
+    seo_description: 'Meta descrizione'
+    seo_description_placeholder: 'Riassunto breve per i motori di ricerca (120–160 caratteri)'
+    seo_og_image: 'Immagine social (og:image)'
+    seo_noindex: 'Nascondi ai motori di ricerca (noindex, nofollow)'
+    schedule: Programma
+    scheduled_publish: 'Pubblicazione programmata'
+    publish_at: 'Pubblica il'
+    schedule_btn: 'Programma pubblicazione'
+    cancel_schedule: 'Annulla programmazione'
+    schedule_hint: 'Congela la bozza attuale e la pubblica automaticamente all’orario scelto.'
+    preview_link: 'Link anteprima'
+    preview_link_ready: 'Link anteprima bozza condivisibile'
+    copy_url: 'Copia URL'
+    copied: Copiato!
+    open_preview: 'Apri anteprima'
+    copy_page: Copia
+    copy_page_title: 'Copia pagina in un altro codice / lingua / tema'
+    target_code: 'Codice destinazione'
+    target_locale: 'Lingua destinazione'
+    target_theme: 'Tema destinazione'
+    copy_page_btn: 'Crea copia pagina'
+    saved_sections: 'Sezioni salvate'
+    save_as_section: 'Salva come sezione riutilizzabile'
+    save_section_prompt: 'Nome sezione:'
+    delete_section: 'Elimina sezione salvata'
+    pick_image: 'Scegli immagine'
+    compare: Confronta
+    diff_title: 'Modifiche dalla v%version%'
+    diff_none: 'Nessuna differenza rispetto alla bozza attuale.'
+    diff_added: Aggiunto
+    diff_removed: Rimosso
+    diff_changed: Modificato
+    diff_moved: Spostato
+    audience_role: 'Pubblico / Ruolo'
+    utm_targeting: 'Condizione UTM / Query'
+    form:
+        routes_hint: 'Importa @LiveUXPageBuilderBundle/config/routes_public.php per abilitare gli invii.'
+        submit_error: 'Impossibile inviare il modulo. Riprova.'
+    ab:
+        empty_variant: 'Aggiungi blocchi per questa variante'
+    groups:
+        hero_banners: 'Hero e banner'
+        layout: Layout
+        conversion: Conversione
+        content: Contenuto
+        trust_social_proof: 'Fiducia e riprova sociale'
+        interactive: Interattivo
+    blocks:
+        core_announcement: 'Barra annunci'
+        core_hero_slider: 'Hero Slider'
+        core_image_banner: 'Banner immagine'
+        core_columns: 'Contenitore colonne'
+        core_spacer: 'Spaziatore / Divisore'
+        core_cta: 'Barra Call to Action'
+        core_countdown: 'Conto alla rovescia'
+        core_rich_text: 'Testo formattato / SEO'
+        core_faq: 'Fisarmonica FAQ'
+        core_video: 'Embed video'
+        core_raw_html: 'HTML personalizzato'
+        core_feature_grid: 'Griglia caratteristiche'
+        core_testimonials: Testimonianze
+        core_logo_cloud: 'Fascia loghi'
+        core_form: 'Modulo contatti'
+        core_ab_test: 'Test A/B'
+        core_navigation: 'Menu di navigazione'
+    page: Pagina
+    unsaved_hint: 'Hai modifiche non salvate'
+    issue: avviso
+    issues: avvisi
+    undo_hint: 'Annulla ultima modifica (Ctrl+Z)'
+    viewport: Vista
+    desktop: Desktop
+    tablet: Tablet
+    mobile: Mobile
+    save_draft_hint: 'Salva bozza (Ctrl+S)'
+    no_revisions: 'Nessuna revisione pubblicata. Clicca su Pubblica per creare la prima istantanea.'
+    json_io: 'Esporta / Importa JSON'
+    import_json: 'Importa JSON'
+    auto_fix: 'Correzione automatica'
+    move_up: 'Sposta su'
+    move_down: 'Sposta giù'
+    duplicate: Duplica
+    toggle_visibility: 'Cambia visibilità'
+    toggle_lock: 'Blocca / Sblocca'
+    delete: Elimina
+    show_on_desktop: 'Mostra su desktop'
+    show_on_mobile: 'Mostra su mobile'
+    schedule_start: 'Inizio programmato (AAAA-MM-GG)'
+    schedule_end: 'Fine programmata (AAAA-MM-GG)'
+    editorial_note: 'Nota editoriale'
+    editorial_note_placeholder: 'Nota interna del team...'
+    flash:
+        undone: 'Ultima modifica annullata.'
+        block_added: 'Blocco «%label%» aggiunto.'
+        slot_block_added: '«%label%» aggiunto in %slot%.'
+        block_duplicated: 'Blocco duplicato.'
+        item_added: 'Elemento aggiunto.'
+        json_imported: 'Importati %count% blocchi da JSON.'
+        autofix_applied: 'Correzione automatica applicata.'
+        draft_saved: 'Bozza salvata (v%version%).'
+        published: 'Pagina pubblicata come v%version%!'
+        revision_restored: 'Revisione ripristinata nella bozza (v%version%).'
+    nav:
+        edit_inline: 'Modifica menu qui'
+        open_fullscreen: 'Apri a schermo intero'
+        quick_create_title: 'Crea nuovo menu'
+        quick_create_placeholder: 'es. Link footer'
+        create_and_edit: 'Crea e modifica'
+        modal_title: 'Editor menu'
+        flash_created: 'Menu «%name%» creato. Aggiungi i link qui sotto.'
+        flash_saved: 'Menu «%code%» salvato e area di lavoro aggiornata.'
+        source_label: 'Pagine PageBuilder'
+        menu: Menu
+        select_menu: '— Seleziona menu —'
+        heading: 'Intestazione (opzionale)'
+        layout: Layout
+        layout_horizontal: 'Barra orizzontale'
+        layout_vertical: 'Lista verticale'
+        layout_pills: 'Pulsanti a pillola'
+        layout_footer_columns: 'Colonne footer'
+        max_depth: 'Profondità max'
+        show_badges: 'Mostra badge elementi'
+        empty_items: 'Il menu «%code%» non contiene elementi visibili.'
+        select_hint: 'Seleziona un menu MenuBuilder dal pannello delle impostazioni.'
+        audit_not_selected: 'Nessun menu selezionato nel blocco Menu di navigazione.'
+        audit_not_allowed: 'Il menu «%code%» non è incluso in liveux_page_builder.menu_builder.allowed_menus.'
+        audit_missing: 'Il menu MenuBuilder «%code%» non esiste.'
+        audit_empty: 'Il menu MenuBuilder «%code%» non contiene elementi.'
+        create_error: 'Impossibile creare il menu. Riprova.'
+    block_descriptions:
+        core_announcement: 'Barra superiore sottile per campagne o avvisi con link opzionale.'
+        core_hero_slider: 'Slider a tutta larghezza con immagine mobile e ottimizzazione LCP.'
+        core_image_banner: 'Banner cliccabile reattivo con immagine mobile opzionale e priorità LCP automatica.'
+        core_columns: 'Contenitore reattivo a 2 o 3 colonne per blocchi annidati (profondità max 2).'
+        core_navigation: 'Mostra un menu LiveUX MenuBuilder (barra orizzontale, lista, pillole o colonne footer).'
+        core_spacer: 'Spaziatura verticale tra sezioni con linea divisoria opzionale.'
+        core_cta: 'Banner call-to-action con titolo, sottotitolo e pulsante principale.'
+        core_countdown: 'Conto alla rovescia in tempo reale che si nasconde o mostra un messaggio alla scadenza.'
+        core_rich_text: 'Blocco di testo editoriale o SEO sanificato.'
+        core_faq: 'Fisarmonica FAQ accessibile senza JS con dati strutturati schema.org FAQPage.'
+        core_video: 'Video YouTube, Vimeo o MP4/WebM con facciata al clic (nessuno script o cookie prima del play).'
+        core_raw_html: 'Blocco HTML protetto da permessi o embed consentito (isolato nell’editor).'
+        core_feature_grid: 'Griglia icona + titolo + testo per vantaggi, servizi o elementi di fiducia.'
+        core_testimonials: 'Schede recensioni clienti con valutazione a stelle, avatar, nome e ruolo.'
+        core_logo_cloud: 'Loghi partner, clienti o stampa con link opzionali ed effetto scala di grigi.'
+        core_form: 'Blocco modulo configurabile (invia PageFormSubmittedEvent; protetto con CSRF e honeypot).'
+        core_ab_test: 'Suddivide i visitatori in modo persistente tra Variante A e Variante B con tracciamento clic.'
+    confirm_unsaved: 'Hai modifiche non salvate. Vuoi comunque lasciare questa pagina?'
+    prompt_image_url: 'URL o percorso dell’immagine:'
+    prompt_cover_url: 'URL o percorso immagine di copertina:'
+    logo_cloud:
+        partner_link: 'Logo partner'

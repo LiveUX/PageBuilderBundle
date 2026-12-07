@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" type="image/png" href="assets/liveux-icon.png" />
+<title>LiveUX PageBuilderBundle — Interactive Playground (Zero Backend)</title>
+<meta name="description" content="Try LiveUX PageBuilderBundle live in your browser with zero backend: drag-and-drop visual canvas, 16+ core blocks, Layer Tree, PageAuditor auto-fix, revisions, dark/light mode, RTL, and visual hierarchy sorter." />
+<meta property="og:title" content="LiveUX PageBuilderBundle — Interactive Playground" />
+<meta property="og:description" content="Zero-entity-coupling visual page builder and hierarchy sorter for Symfony UX." />
+<meta property="og:image" content="images/banner-light.png" />
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --fg: #18181b;
+    --muted: #f4f4f5;
+    --muted-fg: #71717a;
+    --border: #e4e4e7;
+    --primary: #2563eb;
+    --primary-fg: #ffffff;
+    --primary-soft: rgba(37, 99, 235, 0.10);
+    --emerald: #047857;
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.12);
+    --red: #dc2626;
+    --red-soft: rgba(220, 38, 38, 0.12);
+    --radius: 14px;
+  }
+  .dark {
+    --bg: #111113;
+    --card: #1a1a1e;
+    --fg: #fafafa;
+    --muted: #27272c;
+    --muted-fg: #a1a1aa;
+    --border: rgba(255,255,255,0.10);
+    --primary: #3b82f6;
+    --primary-soft: rgba(59, 130, 246, 0.18);
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.15);
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.15);
+  }
+  .theme-commerce { --primary: #ea580c; --primary-soft: rgba(234,88,12,0.12); --radius: 16px; }
+  .theme-minimal { --primary: #18181b; --primary-soft: rgba(24,24,27,0.08); --radius: 6px; }
+  .dark.theme-minimal { --primary: #fafafa; --primary-fg: #18181b; --primary-soft: rgba(255,255,255,0.12); }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--fg); min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Topbar */
+  .topbar {
+    position: sticky; top: 0; z-index: 70;
+    background: var(--card); border-bottom: 1px solid var(--border);
+    padding: 8px 14px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; }
+  .brand-logo { height: 30px; width: auto; border-radius: 6px; border: 1px solid var(--border); background: #ffffff; display: block; }
+  .pill { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); display: inline-flex; align-items: center; gap: 4px; }
+  .pill.warn { background: var(--amber-soft); color: var(--amber); }
+  .pill.err { background: var(--red-soft); color: var(--red); }
+  .pill.ok { background: rgba(4,120,87,0.12); color: var(--emerald); }
+  .seg { display: inline-flex; background: var(--muted); padding: 3px; border-radius: 10px; gap: 2px; }
+  .seg button {
+    border: none; background: transparent; color: var(--muted-fg);
+    font-size: 11px; font-weight: 600; padding: 5px 9px; border-radius: 7px; cursor: pointer;
+    transition: all .12s;
+  }
+  .seg button.active { background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 31px; padding: 0 10px;
+    border-radius: 9px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--fg);
+    transition: all .12s;
+  }
+  .btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 50%, var(--border)); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+  .btn-primary:hover:not(:disabled) { opacity: .92; }
+  .btn-ghost { border-color: transparent; background: transparent; }
+  .btn-ghost:hover { background: var(--muted); }
+  .page-select {
+    height: 31px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg);
+    color: var(--fg); font-size: 11.5px; font-weight: 600; padding: 0 8px; font-family: inherit;
+  }
+
+  /* Workspace */
+  .workspace { display: flex; min-height: calc(100vh - 50px); }
+  .outline-rail {
+    width: 260px; flex-shrink: 0; background: var(--card); border-inline-end: 1px solid var(--border);
+    padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    position: sticky; top: 50px; height: calc(100vh - 50px); overflow-y: auto;
+    transition: width .2s, padding .2s, opacity .2s;
+  }
+  .outline-rail.collapsed { width: 0; padding: 0; overflow: hidden; border: none; opacity: 0; }
+  .outline-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 9px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--bg); font-size: 11.5px; font-weight: 600; cursor: pointer;
+    transition: all .12s;
+  }
+  .outline-item:hover { border-color: var(--primary); }
+  .outline-item.off { opacity: .48; }
+  .outline-item.has-issue { border-color: var(--amber); background: var(--amber-soft); }
+  .outline-badges { display: flex; gap: 3px; font-size: 10px; }
+
+  .stage-wrap { flex: 1; padding: 16px 18px 90px; overflow-x: hidden; }
+  .stage { max-width: 1080px; margin: 0 auto; transition: max-width .24s; }
+  .stage.tablet { max-width: 760px; }
+  .stage.mobile { max-width: 416px; }
+
+  .hint-banner {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 9px 13px; margin-bottom: 14px; font-size: 11.5px; color: var(--muted-fg);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .hint-banner strong { color: var(--fg); }
+  kbd {
+    font-family: ui-monospace, monospace; font-size: 10px; padding: 1px 5px;
+    border-radius: 5px; border: 1px solid var(--border); background: var(--muted); color: var(--fg);
+  }
+
+  .store-shell {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 18px;
+    box-shadow: 0 18px 42px -16px rgba(15,23,42,0.14); overflow: hidden;
+  }
+  .store-header {
+    background: var(--card); border-bottom: 1px solid var(--border);
+    padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .store-search {
+    flex: 1; max-width: 360px; height: 32px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--bg); padding: 0 11px; display: flex; align-items: center; font-size: 11px; color: var(--muted-fg);
+  }
+  .mobile .store-search { display: none; }
+  .store-main { padding: 14px 18px 28px; display: flex; flex-direction: column; }
+
+  /* Insert Divider */
+  .insert-line { position: relative; height: 22px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
+  .insert-line::before { content: ""; position: absolute; inset-inline: 0; height: 2px; background: var(--primary); opacity: 0; transition: opacity .15s; border-radius: 99px; }
+  .insert-line:hover::before { opacity: .45; }
+  .insert-btn {
+    position: relative; z-index: 2; border: 1px solid var(--border); background: var(--card);
+    color: var(--muted-fg); font-size: 10.5px; font-weight: 600; padding: 2px 10px;
+    border-radius: 999px; cursor: pointer; opacity: 0; transform: scale(.92);
+    transition: all .14s; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  .insert-line:hover .insert-btn, .insert-line.always .insert-btn { opacity: 1; transform: scale(1); border-color: var(--primary); color: var(--primary); }
+  .insert-btn:hover { background: var(--primary); color: var(--primary-fg); }
+
+  /* Canvas Block + Floating Toolbar */
+  .canvas-block { position: relative; border-radius: var(--radius); transition: box-shadow .14s, opacity .14s; }
+  .canvas-block:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 55%, transparent); }
+  .canvas-block.drag-over { box-shadow: 0 0 0 2.5px var(--primary); }
+  .canvas-block.hidden-block { opacity: .42; filter: grayscale(.6); }
+  .canvas-block.highlight-pulse { box-shadow: 0 0 0 3px var(--primary); }
+  .canvas-block.surface-muted { background: var(--muted); padding: 12px; }
+  .canvas-block.surface-primary-soft { background: var(--primary-soft); padding: 12px; }
+
+  .float-bar {
+    position: absolute; top: -15px; inset-inline-end: 10px; z-index: 25;
+    display: inline-flex; align-items: center; gap: 2px;
+    background: #18181b; color: #fff; padding: 3px 5px; border-radius: 10px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.28);
+    opacity: 0; pointer-events: none; transform: translateY(3px); transition: all .13s;
+  }
+  .canvas-block:hover .float-bar { opacity: 1; pointer-events: auto; transform: translateY(0); }
+  .float-label { font-size: 10px; font-weight: 700; padding: 0 7px; color: #60a5fa; border-inline-end: 1px solid rgba(255,255,255,0.16); margin-inline-end: 2px; cursor: grab; }
+  .fb-btn { border: none; background: transparent; color: #e4e4e7; font-size: 11px; font-weight: 600; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+  .fb-btn:hover { background: rgba(255,255,255,0.14); color: #fff; }
+  .fb-btn.del:hover { background: #dc2626; }
+
+  .meta-strip { position: absolute; top: -11px; inset-inline-start: 10px; z-index: 20; display: flex; gap: 4px; flex-wrap: wrap; }
+  .meta-tag { font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--fg); box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+  .meta-tag.warn { background: #fef3c7; color: #92400e; border-color: #f59e0b; }
+  .meta-tag.err { background: #fee2e2; color: #991b1b; border-color: #ef4444; }
+  .meta-tag.global { background: #dbeafe; color: #1e40af; border-color: #3b82f6; }
+  .meta-tag.note { background: #f3e8ff; color: #6b21a8; border-color: #a855f7; }
+
+  [contenteditable="true"] { outline: none; border-radius: 5px; }
+  [contenteditable="true"]:hover { background: rgba(37,99,235,0.10); cursor: text; }
+  [contenteditable="true"]:focus { box-shadow: 0 0 0 2px var(--primary); }
+
+  /* Cards & Blocks */
+  .sf-cat-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .sf-cat-grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
+  .tablet .sf-cat-grid { grid-template-columns: repeat(3, 1fr); }
+  .mobile .sf-cat-grid, .mobile .sf-cat-grid.cols-4 { grid-template-columns: repeat(2, 1fr); }
+  .sf-cat-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: border-color .14s, transform .14s; display: flex; flex-direction: column; }
+  .sf-cat-card:hover { border-color: color-mix(in srgb, var(--primary) 50%, transparent); transform: translateY(-2px); }
+  .sf-cat-card.broken { border: 1.5px dashed var(--red); background: var(--red-soft); }
+  .sf-cat-stage { aspect-ratio: 1/1; background: #fff; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: center; padding: 10px; position: relative; }
+  .sf-cat-stage svg { width: 76%; height: 76%; }
+  .sf-cat-body { padding: 8px 9px; text-align: center; }
+  .sf-cat-title { font-size: 11.5px; font-weight: 600; color: var(--fg); }
+  .sf-cat-count { font-size: 10px; color: var(--muted-fg); margin-top: 2px; }
+
+  .cat-sec-wrap { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .cat-sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .cat-sec-layout { display: grid; grid-template-columns: 210px 1fr; gap: 12px; }
+  .mobile .cat-sec-layout { grid-template-columns: 1fr; }
+  .cat-sec-hero { border-radius: calc(var(--radius) - 2px); padding: 16px; color: #fff; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 160px; }
+
+  .custom-cat-card { cursor: grab; position: relative; }
+  .custom-cat-card.drag-over { border-color: var(--primary); border-style: dashed; transform: scale(1.03); }
+  .mini-grip { position: absolute; top: 5px; inset-inline-end: 5px; font-size: 9.5px; font-weight: 700; background: rgba(24,24,27,0.78); color: #fff; padding: 1px 5px; border-radius: 5px; opacity: 0; transition: opacity .12s; }
+  .custom-cat-card:hover .mini-grip { opacity: 1; }
+
+  .hero-box { min-height: 190px; border-radius: var(--radius); padding: 24px; color: #fff; display: flex; flex-direction: column; justify-content: center; gap: 8px; position: relative; overflow: hidden; }
+  .slider-editor-bar {
+    position: absolute; bottom: 10px; inset-inline-end: 12px; z-index: 10;
+    display: inline-flex; align-items: center; gap: 4px;
+    background: rgba(24,24,27,0.82); color: #fff; padding: 4px 8px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 700; backdrop-filter: blur(4px);
+  }
+  .slider-editor-bar button { border: none; background: rgba(255,255,255,0.16); color: #fff; border-radius: 999px; padding: 2px 7px; font-size: 10.5px; font-weight: 700; cursor: pointer; }
+  .slider-editor-bar button:hover { background: var(--primary); }
+
+  .cols-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mobile .cols-grid { grid-template-columns: 1fr; }
+  .col-slot { background: var(--card); border: 1px dashed var(--border); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .ann-bar { border-radius: var(--radius); padding: 8px 14px; text-align: center; background: var(--primary); color: var(--primary-fg); font-size: 12px; font-weight: 600; }
+  .prod-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .mobile .prod-grid { grid-template-columns: repeat(2, 1fr); }
+  .prod-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 5px; }
+  .prod-img { height: 80px; border-radius: 8px; background: #fff; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; padding: 6px; }
+  .prod-img svg { width: 58px; height: 58px; }
+  .cta-strip { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 15px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .raw-html-box { background: #18181b; color: #e4e4e7; border-radius: var(--radius); padding: 12px 14px; font-family: ui-monospace, monospace; font-size: 11px; border: 1px solid #3f3f46; }
+  .shape-wave { display: block; width: 100%; height: 18px; color: var(--primary); opacity: .28; }
+
+  /* Visual Hierarchy Sorter */
+  .cat-visual-wrap { max-width: 1080px; margin: 18px auto 70px; padding: 0 16px; display: none; }
+  .cat-visual-wrap.active { display: block; }
+  .crumb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
+  .crumb-path { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+  .crumb-link { border: none; background: var(--muted); color: var(--fg); font-size: 11.5px; font-weight: 600; padding: 5px 10px; border-radius: 8px; cursor: pointer; }
+  .crumb-link:hover { background: var(--primary-soft); color: var(--primary); }
+  .vcat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 13px; }
+  .vcat-card { background: var(--card); border: 1.5px solid var(--border); border-radius: 15px; overflow: hidden; cursor: grab; user-select: none; transition: all .14s; display: flex; flex-direction: column; }
+  .vcat-card:hover { border-color: color-mix(in srgb, var(--primary) 55%, transparent); }
+  .vcat-card.drag-over { border-color: var(--primary); border-style: dashed; transform: scale(1.03); }
+  .vcat-card.off { opacity: .48; }
+  .vcat-card.selected { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-soft); }
+  .vcat-stage { aspect-ratio: 4/3; background: #fff; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: center; padding: 12px; position: relative; }
+  .vcat-stage svg { width: 70%; height: 70%; }
+  .vcat-num { position: absolute; top: 8px; inset-inline-start: 8px; font-family: ui-monospace, monospace; font-size: 10.5px; font-weight: 800; background: #18181b; color: #fff; padding: 2px 7px; border-radius: 7px; }
+  .vcat-cover-btn { position: absolute; bottom: 7px; inset-inline-end: 7px; border: 1px solid var(--border); background: rgba(255,255,255,0.92); color: #18181b; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; cursor: pointer; }
+  .vcat-cover-btn:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .vcat-body { padding: 10px 11px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+  .vcat-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-top: 1px solid var(--border); padding-top: 7px; margin-top: auto; }
+  .sub-btn { border: 1px solid var(--border); background: var(--muted); color: var(--fg); font-size: 10.5px; font-weight: 600; padding: 4px 8px; border-radius: 7px; cursor: pointer; }
+  .sub-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--primary-soft); }
+
+  /* Drawer, Modal & Context Menu */
+  .drawer-bg { position: fixed; inset: 0; z-index: 95; background: rgba(15,23,42,0.35); display: none; justify-content: flex-end; }
+  .drawer-bg.open { display: flex; }
+  .drawer { width: 100%; max-width: 410px; height: 100%; background: var(--card); border-inline-start: 1px solid var(--border); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; box-shadow: -12px 0 35px rgba(0,0,0,0.2); }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 11px; font-weight: 700; color: var(--muted-fg); }
+  .field input, .field select, .field textarea { border-radius: 9px; border: 1px solid var(--border); background: var(--card); color: var(--fg); padding: 7px 10px; font-size: 12px; font-family: inherit; }
+  .field textarea { min-height: 70px; font-family: ui-monospace, monospace; font-size: 11px; }
+  .fm-picker { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fm-thumb { width: 66px; height: 34px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #fff; }
+  .fm-thumb.active { border-color: var(--fg); }
+  .cat-pick-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .cat-pick-item { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--border); font-size: 11px; font-weight: 600; cursor: pointer; }
+  .cat-pick-item.checked { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+
+  .modal-bg { position: fixed; inset: 0; z-index: 100; background: rgba(15,23,42,0.52); backdrop-filter: blur(2px); display: none; align-items: center; justify-content: center; padding: 16px; }
+  .modal-bg.open { display: flex; }
+  .modal-box { width: 100%; max-width: 720px; max-height: 84vh; overflow-y: auto; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .lib-group-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted-fg); margin: 10px 0 6px; }
+  .lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px; }
+  .lib-btn { text-align: start; padding: 9px 11px; border-radius: 11px; border: 1px solid var(--border); background: var(--card); color: var(--fg); cursor: pointer; }
+  .lib-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .lib-btn strong { display: block; font-size: 11.5px; margin-bottom: 2px; }
+  .lib-btn span { font-size: 10px; color: var(--muted-fg); display: block; line-height: 1.35; }
+
+  .audit-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--border); background: var(--bg); }
+  .audit-row.err { border-color: var(--red); background: var(--red-soft); }
+  .audit-row.warn { border-color: var(--amber); background: var(--amber-soft); }
+
+  .ctx-menu { position: fixed; z-index: 130; min-width: 195px; background: var(--card); border: 1px solid var(--border); border-radius: 11px; padding: 5px; box-shadow: 0 14px 36px rgba(0,0,0,0.22); display: none; flex-direction: column; gap: 2px; }
+  .ctx-menu.open { display: flex; }
+  .ctx-item { border: none; background: transparent; color: var(--fg); text-align: start; font-size: 11.5px; font-weight: 600; padding: 6px 9px; border-radius: 7px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+  .ctx-item:hover { background: var(--muted); }
+  .ctx-item.danger { color: var(--red); }
+  .ctx-sep { height: 1px; background: var(--border); margin: 3px 0; }
+
+  .toast { position: fixed; bottom: 20px; inset-inline-end: 20px; z-index: 140; background: #18181b; color: #fff; font-size: 12px; font-weight: 600; padding: 10px 14px; border-radius: 10px; opacity: 0; transform: translateY(10px); transition: all .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  .playground-ribbon {
+    background: linear-gradient(90deg, #0f172a 0%, #1e1b4b 55%, #0c4a6e 100%);
+    color: #f8fafc; padding: 7px 14px; font-size: 11.5px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .playground-ribbon-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .playground-ribbon-badge {
+    background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 10.5px;
+  }
+  .playground-ribbon-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .playground-ribbon a {
+    color: #e2e8f0; text-decoration: none; font-weight: 600; font-size: 11px;
+    padding: 3px 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(255,255,255,0.06); transition: background .15s, color .15s;
+  }
+  .playground-ribbon a:hover { background: rgba(255,255,255,0.16); color: #ffffff; }
+</style>
+</head>
+<body>
+
+<div class="playground-ribbon">
+  <div class="playground-ribbon-left">
+    <span class="playground-ribbon-badge">LiveUX Interactive Playground · Zero Backend</span>
+    <span>Symfony 6.4 / 7.2 / 8.x · LiveComponent · 16+ Core Blocks · 12 Languages (RTL)</span>
+  </div>
+  <div class="playground-ribbon-links">
+    <a href="https://github.com/LiveUX/PageBuilderBundle" target="_blank" rel="noopener noreferrer">GitHub Repo ↗</a>
+    <a href="https://github.com/LiveUX/PageBuilderBundle/blob/main/docs/en/README.md" target="_blank" rel="noopener noreferrer">English Docs ↗</a>
+    <a href="https://github.com/LiveUX/PageBuilderBundle/blob/main/docs/tr/README.md" target="_blank" rel="noopener noreferrer">Türkçe Rehber ↗</a>
+  </div>
+</div>
+
+<div class="topbar">
+  <div class="brand">
+    <img src="assets/liveux-wordmark.jpg" alt="LiveUX" class="brand-logo" width="78" height="30" />
+    <span>PageBuilder</span>
+    <span class="pill">Live Demo</span>
+    <select class="page-select" id="pageSelect" onchange="switchPage(this.value)">
+      <option value="home" data-i18n="page_home">Page: Homepage (home)</option>
+      <option value="landing_expo" data-i18n="page_landing">Page: Expo 2026 Landing</option>
+    </select>
+    <select class="page-select" id="langSelect" onchange="setLang(this.value)" title="UI Language">
+      <option value="en" selected>🌐 EN (English)</option>
+      <option value="tr">🌐 TR (Türkçe)</option>
+      <option value="de">🌐 DE (Deutsch)</option>
+      <option value="fr">🌐 FR (Français)</option>
+      <option value="ar">🌐 AR (العربية · RTL)</option>
+    </select>
+  </div>
+
+  <div class="seg" id="moduleSeg">
+    <button data-mod="home" class="active" data-i18n="mod_canvas">1. Page Canvas</button>
+    <button data-mod="cats" data-i18n="mod_hierarchy">2. Visual Hierarchy Sorter</button>
+  </div>
+
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+    <button class="btn" onclick="toggleOutline()" data-i18n="btn_layers">☰ Layers</button>
+    <button class="btn" onclick="openCmdPalette()">⌘ <kbd>Ctrl+K</kbd></button>
+    <button class="btn" id="undoBtn" onclick="undo()" disabled title="Undo (Ctrl+Z)">↶</button>
+    <button class="btn" id="redoBtn" onclick="redo()" disabled title="Redo (Ctrl+Y)">↷</button>
+    <button class="btn" id="auditBtn" onclick="openAuditModal()">🛡 Auditor</button>
+
+    <div class="seg" id="themePresetSeg">
+      <button data-tp="default" class="active">Default</button>
+      <button data-tp="commerce">Commerce</button>
+      <button data-tp="minimal">Minimal</button>
+    </div>
+    <div class="seg" id="viewSeg">
+      <button data-v="desktop" class="active">🖥</button>
+      <button data-v="tablet">📱T</button>
+      <button data-v="mobile">📱</button>
+    </div>
+    <div class="seg" id="darkSeg">
+      <button data-d="light" class="active">☀</button>
+      <button data-d="dark">☾</button>
+    </div>
+    <button class="btn" onclick="openRevisionModal()" data-i18n="btn_rev">⏱ Revisions / JSON</button>
+    <button class="btn btn-primary" onclick="publishPage()" data-i18n="btn_publish">Publish</button>
+  </div>
+</div>
+
+<!-- MODULE 1: WORKSPACE -->
+<div class="workspace" id="homeWorkspace">
+  <aside class="outline-rail" id="outlineRail">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <strong style="font-size:12px" data-i18n="outline_title">Layer Tree (Outline)</strong>
+      <button class="btn btn-ghost" style="height:24px;padding:0 6px" onclick="toggleOutline()">✕</button>
+    </div>
+    <div id="outlineHost" style="display:flex;flex-direction:column;gap:6px"></div>
+    <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border);font-size:10.5px;color:var(--muted-fg);line-height:1.45" data-i18n="outline_tip">
+      <strong>Tip:</strong> Right-click any block on the canvas to open the context menu (Copy Style, Lock, Editorial Note, Global Sync).
+    </div>
+  </aside>
+
+  <div class="stage-wrap">
+    <div class="stage" id="homeStage">
+      <div class="hint-banner">
+        <span data-i18n="hint_text">
+          <strong>Try it:</strong> Click <strong>🛡 Auditor</strong> to 1-click Auto-Fix intentional issues · <strong>Right-click</strong> any block · Press <kbd>Ctrl+K</kbd> · Switch slides in the Hybrid Hero Slider!
+        </span>
+        <button class="btn btn-primary" style="height:27px;font-size:11px" onclick="openLib(getSections().length)" data-i18n="btn_add_block">+ Add Block</button>
+      </div>
+
+      <div class="store-shell">
+        <div class="store-header">
+          <strong style="color:var(--primary);font-size:15px">liveux<span style="color:var(--fg);font-weight:500;font-size:11px;margin-inline-start:3px">storefront</span></strong>
+          <div class="store-search" data-i18n="search_placeholder">Search products, SKU, or categories...</div>
+          <div style="display:flex;gap:6px;font-size:11px;font-weight:600">
+            <span style="padding:4px 9px;border:1px solid var(--border);border-radius:8px" data-i18n="sf_login">Dealer Login</span>
+            <span style="padding:4px 9px;border-radius:8px;background:var(--primary);color:var(--primary-fg)" data-i18n="sf_cart">Cart (0)</span>
+          </div>
+        </div>
+        <div class="store-main" id="canvasHost"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODULE 2: VISUAL HIERARCHY SORTER -->
+<div class="cat-visual-wrap" id="catVisualStage">
+  <div class="crumb-bar">
+    <div class="crumb-path" id="catCrumb"></div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px">
+      <input id="catSearch" placeholder="Search categories..." oninput="renderVisualCats()" style="height:30px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);padding:0 9px;font-size:11.5px;width:165px" />
+      <label style="font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+        <input type="checkbox" id="catOnlyHome" onchange="renderVisualCats()" /> <span data-i18n="cat_only_visible">Visible only</span>
+      </label>
+      <button class="btn" id="bulkHideBtn" style="display:none;height:30px" onclick="bulkToggleCats(false)" data-i18n="cat_bulk_hide">Hide Selected</button>
+      <button class="btn" id="bulkShowBtn" style="display:none;height:30px" onclick="bulkToggleCats(true)" data-i18n="cat_bulk_show">Show Selected</button>
+      <button class="btn btn-primary" style="height:30px" onclick="showToast(t('toast_cat_saved'))" data-i18n="btn_save">Save Order</button>
+    </div>
+  </div>
+  <div class="vcat-grid" id="vcatGrid"></div>
+</div>
+
+<div class="ctx-menu" id="ctxMenu"></div>
+
+<div class="drawer-bg" id="drawerBg" onclick="if(event.target===this) closeDrawer()">
+  <div class="drawer" id="drawerContent"></div>
+</div>
+
+<div class="modal-bg" id="libModal" onclick="if(event.target===this) closeLib()">
+  <div class="modal-box">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div>
+        <strong style="font-size:15px" data-i18n="lib_title">Block Library (#[AsPageBlock])</strong>
+        <div style="font-size:11px;color:var(--muted-fg)" data-i18n="lib_sub">Core zero-dependency blocks + Custom domain blocks + Safe Embed / Raw HTML.</div>
+      </div>
+      <button class="btn" style="height:28px;padding:0 9px" onclick="closeLib()">✕</button>
+    </div>
+    <div id="libGroupsHost"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="auditModal" onclick="if(event.target===this) closeAuditModal()">
+  <div class="modal-box">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div>
+        <strong style="font-size:15px" data-i18n="audit_title">🛡 Page Health & Mistake Detector (PageAuditor)</strong>
+        <div style="font-size:11px;color:var(--muted-fg)" data-i18n="audit_sub">Detects broken references, schedule conflicts, SEO & LCP issues with 1-click Auto-Fix.</div>
+      </div>
+      <button class="btn" style="height:28px;padding:0 9px" onclick="closeAuditModal()">✕</button>
+    </div>
+    <div id="auditHost" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="cmdModal" onclick="if(event.target===this) closeCmdPalette()">
+  <div class="modal-box" style="max-width:520px">
+    <input id="cmdInput" placeholder="Insert a block or jump to a section... (e.g. slider, html, columns)" oninput="renderCmdResults()" style="height:40px;border-radius:10px;border:1.5px solid var(--primary);background:var(--bg);color:var(--fg);padding:0 12px;font-size:13px;outline:none" />
+    <div id="cmdResults" style="display:flex;flex-direction:column;gap:5px;max-height:320px;overflow-y:auto"></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="revModal" onclick="if(event.target===this) closeRevisionModal()">
+  <div class="modal-box">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <strong style="font-size:15px" data-i18n="rev_title">⏱ Revision History & JSON Export / Import</strong>
+      <button class="btn" style="height:28px;padding:0 9px" onclick="closeRevisionModal()">✕</button>
+    </div>
+    <div id="revList" style="display:flex;flex-direction:column;gap:6px"></div>
+    <div class="field">
+      <label data-i18n="rev_json_label">Active Page JSON (edit and click Import JSON to apply)</label>
+      <textarea id="jsonArea" style="min-height:150px"></textarea>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" onclick="copyJson()" data-i18n="btn_copy_json">Copy JSON</button>
+      <button class="btn btn-primary" onclick="importJson()" data-i18n="btn_import_json">Import JSON</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const I18N = {
+    en: {
+      page_home: 'Page: Homepage (home)', page_landing: 'Page: Expo 2026 Landing',
+      mod_canvas: '1. Page Canvas', mod_hierarchy: '2. Visual Hierarchy Sorter',
+      btn_layers: '☰ Layers', btn_auditor: '🛡 Auditor', btn_rev: '⏱ Revisions / JSON', btn_publish: 'Publish',
+      btn_add_block: '+ Add Block', btn_save: 'Save Order', btn_copy_json: 'Copy JSON', btn_import_json: 'Import JSON',
+      outline_title: 'Layer Tree (Outline)',
+      outline_tip: '<strong>Tip:</strong> Right-click any block on the canvas for the context menu (Copy Style, Lock, Editorial Note, Global Sync).',
+      hint_text: '<strong>Try it:</strong> Click <strong>🛡 Auditor</strong> to 1-click Auto-Fix issues · <strong>Right-click</strong> any block · Press <kbd>Ctrl+K</kbd> · Switch slides in the Hybrid Hero Slider!',
+      search_placeholder: 'Search products, SKU, or categories...', sf_login: 'Dealer Login', sf_cart: 'Cart (0)',
+      cat_only_visible: 'Visible only', cat_bulk_hide: 'Hide Selected', cat_bulk_show: 'Show Selected',
+      lib_title: 'Block Library (#[AsPageBlock])', lib_sub: 'Core zero-dependency blocks + Custom domain blocks + Safe Embed / Raw HTML.',
+      audit_title: '🛡 Page Health & Mistake Detector (PageAuditor)', audit_sub: 'Detects broken references, schedule conflicts, SEO & LCP issues with 1-click Auto-Fix.',
+      rev_title: '⏱ Revision History & JSON Export / Import', rev_json_label: 'Active Page JSON (edit and click Import JSON to apply)',
+      insert_here: '+ Add Section Here', settings: '⚙ Settings', done: 'Done',
+      tab_content: 'Content', tab_style: 'Style & Motion', tab_rules: 'Rules & Schedule',
+      toast_cat_saved: 'Category visual order saved & storefront cache invalidated!',
+      toast_undo: 'Undone (Ctrl+Z)', toast_redo: 'Redone (Ctrl+Y)', toast_fixed: 'Auto-Fix applied!',
+      ctx_settings: '⚙ Open Settings', ctx_dup: '⧉ Duplicate Block', ctx_copy_style: '🎨 Copy Style', ctx_paste_style: '📋 Paste Style',
+      ctx_lock: '🔒 Lock Block', ctx_unlock: '🔓 Unlock Block', ctx_global: '🌐 Make Global', ctx_detach: '🔗 Detach Local Copy',
+      ctx_note: '📝 Add Editorial Note', ctx_delete: '✕ Delete Block',
+      cover_btn: '🖼 Change Cover', visible_label: 'Visible', sub_btn: 'Sub', drag_hint: '⋮⋮ Drag', root_cats: 'Root Categories',
+      all_good: 'Great! Page Health Score: 100/100', ready_pub: 'Ready to Publish', restore_btn: 'Restore to Draft',
+    },
+    tr: {
+      page_home: 'Sayfa: Anasayfa (home)', page_landing: 'Sayfa: Fuar 2026 Landing',
+      mod_canvas: '1. Sayfa Sahnesi', mod_hierarchy: '2. Görsel Kategori Sıralayıcı',
+      btn_layers: '☰ Katmanlar', btn_auditor: '🛡 Denetçi', btn_rev: '⏱ Revizyon / JSON', btn_publish: 'Yayınla',
+      btn_add_block: '+ Blok Ekle', btn_save: 'Sıralamayı Kaydet', btn_copy_json: 'JSON Kopyala', btn_import_json: 'JSON İçe Aktar',
+      outline_title: 'Katman Ağacı (Outline)',
+      outline_tip: '<strong>İpucu:</strong> Herhangi bir bloğa <strong>sağ tıklayarak</strong> bağlam menüsünü (Stil Kopyala, Kilitle, Ekip Notu) açabilirsiniz.',
+      hint_text: '<strong>Test Et:</strong> Üstteki <strong>🛡 Denetçi</strong> ile hataları tek tıkla onar · Bloğa <strong>Sağ Tıkla</strong> · <kbd>Ctrl+K</kbd> ile ara · Slider slaytlarını değiştir!',
+      search_placeholder: 'Ürün adı, stok kodu (SKU) veya kategori ara...', sf_login: 'Bayi Girişi', sf_cart: 'Sepet (0)',
+      cat_only_visible: 'Sadece Vitrinde', cat_bulk_hide: 'Seçilileri Gizle', cat_bulk_show: 'Seçilileri Göster',
+      lib_title: 'Bölüm Kütüphanesi (#[AsPageBlock])', lib_sub: 'Çekirdek bloklar + Proje özel blokları + Güvenli Embed / Raw HTML.',
+      audit_title: '🛡 Sayfa Hata & Kalite Dedektörü (PageAuditor)', audit_sub: 'Kırık referanslar, zamanlama çelişkileri, SEO & LCP hataları tek tıkla onarılır.',
+      rev_title: '⏱ Revizyon Geçmişi & JSON Dışa / İçe Aktar', rev_json_label: 'Aktif Sayfa JSON (düzenleyip İçe Aktar butonuna basın)',
+      insert_here: '+ Buraya Bölüm Ekle', settings: '⚙ Ayarlar', done: 'Tamam',
+      tab_content: 'İçerik', tab_style: 'Stil & Hareket', tab_rules: 'Koşul & Zaman',
+      toast_cat_saved: 'Kategori görsel sırası kaydedildi & vitrin önbelleği temizlendi!',
+      toast_undo: 'Geri alındı (Ctrl+Z)', toast_redo: 'İleri alındı (Ctrl+Y)', toast_fixed: 'Otomatik onarım uygulandı!',
+      ctx_settings: '⚙ Ayarları Aç', ctx_dup: '⧉ Bölümü Kopyala', ctx_copy_style: '🎨 Stili Kopyala', ctx_paste_style: '📋 Stili Yapıştır',
+      ctx_lock: '🔒 Bloğu Kilitle', ctx_unlock: '🔓 Kilidi Aç', ctx_global: '🌐 Global Yap', ctx_detach: '🔗 Yerel Kopyaya Ayır',
+      ctx_note: '📝 Ekip Notu Ekle', ctx_delete: '✕ Bölümü Sil',
+      cover_btn: '🖼 Kapak Değiştir', visible_label: 'Vitrin', sub_btn: 'Alt', drag_hint: '⋮⋮ Sürükle', root_cats: 'Ana Kategoriler',
+      all_good: 'Harika! Sayfa Sağlık Skoru: 100/100', ready_pub: 'Yayına Hazır', restore_btn: 'Taslağa Geri Al',
+    },
+    de: {
+      page_home: 'Seite: Startseite (home)', page_landing: 'Seite: Messe 2026 Landing',
+      mod_canvas: '1. Seiten-Canvas', mod_hierarchy: '2. Visuelle Hierarchie',
+      btn_layers: '☰ Ebenen', btn_auditor: '🛡 Prüfer', btn_rev: '⏱ Versionen / JSON', btn_publish: 'Veröffentlichen',
+      btn_add_block: '+ Block hinzufügen', btn_save: 'Speichern', btn_copy_json: 'JSON kopieren', btn_import_json: 'JSON importieren',
+      outline_title: 'Ebenenbaum (Outline)',
+      outline_tip: '<strong>Tipp:</strong> Rechtsklick auf einen Block für Stil kopieren, Sperren und Notizen.',
+      hint_text: '<strong>Testen:</strong> <strong>🛡 Prüfer</strong> für 1-Klick Auto-Fix · <strong>Rechtsklick</strong> auf Blöcke · <kbd>Ctrl+K</kbd> Befehlspalette!',
+      search_placeholder: 'Produkte, SKU oder Kategorien suchen...', sf_login: 'Händler-Login', sf_cart: 'Warenkorb (0)',
+      cat_only_visible: 'Nur sichtbare', cat_bulk_hide: 'Ausgewählte ausblenden', cat_bulk_show: 'Ausgewählte anzeigen',
+      lib_title: 'Block-Bibliothek (#[AsPageBlock])', lib_sub: 'Kern-Blöcke + Eigene Domain-Blöcke + Sicherer Embed / HTML.',
+      audit_title: '🛡 Seiten-Prüfer (PageAuditor)', audit_sub: 'Erkennt defekte Referenzen, Zeitkonflikte, SEO- & LCP-Probleme.',
+      rev_title: '⏱ Versionsverlauf & JSON Export / Import', rev_json_label: 'Aktives Seiten-JSON',
+      insert_here: '+ Abschnitt hier einfügen', settings: '⚙ Einstellungen', done: 'Fertig',
+      tab_content: 'Inhalt', tab_style: 'Stil & Bewegung', tab_rules: 'Regeln & Zeitplan',
+      toast_cat_saved: 'Reihenfolge gespeichert & Cache geleert!',
+      toast_undo: 'Rückgängig', toast_redo: 'Wiederhergestellt', toast_fixed: 'Auto-Fix angewendet!',
+      ctx_settings: '⚙ Einstellungen', ctx_dup: '⧉ Duplizieren', ctx_copy_style: '🎨 Stil kopieren', ctx_paste_style: '📋 Stil einfügen',
+      ctx_lock: '🔒 Sperren', ctx_unlock: '🔓 Entsperren', ctx_global: '🌐 Global machen', ctx_detach: '🔗 Lokal trennen',
+      ctx_note: '📝 Notiz hinzufügen', ctx_delete: '✕ Löschen',
+      cover_btn: '🖼 Cover ändern', visible_label: 'Sichtbar', sub_btn: 'Unter', drag_hint: '⋮⋮ Ziehen', root_cats: 'Hauptkategorien',
+      all_good: 'Perfekt! Score: 100/100', ready_pub: 'Bereit', restore_btn: 'Wiederherstellen',
+    },
+    fr: {
+      page_home: 'Page : Accueil (home)', page_landing: 'Page : Salon 2026',
+      mod_canvas: '1. Éditeur Visuel', mod_hierarchy: '2. Hiérarchie Visuelle',
+      btn_layers: '☰ Calques', btn_auditor: '🛡 Auditeur', btn_rev: '⏱ Révisions / JSON', btn_publish: 'Publier',
+      btn_add_block: '+ Ajouter un bloc', btn_save: 'Enregistrer', btn_copy_json: 'Copier JSON', btn_import_json: 'Importer JSON',
+      outline_title: 'Arbre des calques',
+      outline_tip: '<strong>Astuce :</strong> Clic droit sur un bloc pour copier le style, verrouiller ou ajouter une note.',
+      hint_text: '<strong>Essayer :</strong> <strong>🛡 Auditeur</strong> pour corriger en 1 clic · <strong>Clic droit</strong> · <kbd>Ctrl+K</kbd> Palette!',
+      search_placeholder: 'Rechercher produits, SKU ou catégories...', sf_login: 'Espace Pro', sf_cart: 'Panier (0)',
+      cat_only_visible: 'Visibles uniquement', cat_bulk_hide: 'Masquer la sélection', cat_bulk_show: 'Afficher la sélection',
+      lib_title: 'Bibliothèque de blocs (#[AsPageBlock])', lib_sub: 'Blocs natifs + Blocs métier + Embed / HTML sécurisé.',
+      audit_title: '🛡 Auditeur de page (PageAuditor)', audit_sub: 'Détecte références cassées, conflits de dates, SEO & LCP.',
+      rev_title: '⏱ Historique & Export / Import JSON', rev_json_label: 'JSON de la page active',
+      insert_here: '+ Insérer une section ici', settings: '⚙ Paramètres', done: 'Terminer',
+      tab_content: 'Contenu', tab_style: 'Style & Animation', tab_rules: 'Règles & Planning',
+      toast_cat_saved: 'Ordre enregistré & cache vidé !',
+      toast_undo: 'Annulé', toast_redo: 'Rétabli', toast_fixed: 'Correction appliquée !',
+      ctx_settings: '⚙ Paramètres', ctx_dup: '⧉ Dupliquer', ctx_copy_style: '🎨 Copier le style', ctx_paste_style: '📋 Coller le style',
+      ctx_lock: '🔒 Verrouiller', ctx_unlock: '🔓 Déverrouiller', ctx_global: '🌐 Rendre global', ctx_detach: '🔗 Détacher',
+      ctx_note: '📝 Note interne', ctx_delete: '✕ Supprimer',
+      cover_btn: '🖼 Changer image', visible_label: 'Visible', sub_btn: 'Sous', drag_hint: '⋮⋮ Glisser', root_cats: 'Catégories principales',
+      all_good: 'Excellent ! Score : 100/100', ready_pub: 'Prêt à publier', restore_btn: 'Restaurer',
+    },
+    ar: {
+      page_home: 'الصفحة: الرئيسية (home)', page_landing: 'الصفحة: حملة المعرض 2026',
+      mod_canvas: '1. محرر الصفحة', mod_hierarchy: '2. ترتيب الفئات المرئي',
+      btn_layers: '☰ الطبقات', btn_auditor: '🛡 المدقق', btn_rev: '⏱ الإصدارات / JSON', btn_publish: 'نشر',
+      btn_add_block: '+ إضافة قسم', btn_save: 'حفظ الترتيب', btn_copy_json: 'نسخ JSON', btn_import_json: 'استيراد JSON',
+      outline_title: 'شجرة الطبقات',
+      outline_tip: '<strong>تلميح:</strong> انقر بزر الفأرة الأيمن على أي قسم لنسخ النمط أو القفل أو إضافة ملاحظة.',
+      hint_text: '<strong>جرّب:</strong> انقر على <strong>🛡 المدقق</strong> للإصلاح بنقرة واحدة · <strong>نقرة يمنى</strong> على أي قسم · <kbd>Ctrl+K</kbd>',
+      search_placeholder: 'ابحث عن المنتجات أو الفئات...', sf_login: 'دخول الشركات', sf_cart: 'السلة (0)',
+      cat_only_visible: 'المرئية فقط', cat_bulk_hide: 'إخفاء المحدد', cat_bulk_show: 'إظهار المحدد',
+      lib_title: 'مكتبة الأقسام (#[AsPageBlock])', lib_sub: 'أقسام أساسية + أقسام مخصصة + HTML آمن.',
+      audit_title: '🛡 مدقق جودة الصفحة (PageAuditor)', audit_sub: 'يكشف الروابط المكسورة وتعارض المواعيد ومشاكل SEO.',
+      rev_title: '⏱ سجل الإصدارات وتصدير/استيراد JSON', rev_json_label: 'كود JSON للصفحة الحالية',
+      insert_here: '+ إضافة قسم هنا', settings: '⚙ الإعدادات', done: 'تم',
+      tab_content: 'المحتوى', tab_style: 'النمط والحركة', tab_rules: 'الشروط والجدولة',
+      toast_cat_saved: 'تم حفظ الترتيب وتحديث الذاكرة المؤقتة!',
+      toast_undo: 'تم التراجع', toast_redo: 'تمت الإعادة', toast_fixed: 'تم الإصلاح التلقائي!',
+      ctx_settings: '⚙ فتح الإعدادات', ctx_dup: '⧉ تكرار القسم', ctx_copy_style: '🎨 نسخ النمط', ctx_paste_style: '📋 لصق النمط',
+      ctx_lock: '🔒 قفل القسم', ctx_unlock: '🔓 فتح القفل', ctx_global: '🌐 جعله عاماً', ctx_detach: '🔗 فصل كنسخة محلية',
+      ctx_note: '📝 إضافة ملاحظة', ctx_delete: '✕ حذف القسم',
+      cover_btn: '🖼 تغيير الغلاف', visible_label: 'مرئي', sub_btn: 'فرعي', drag_hint: '⋮⋮ اسحب', root_cats: 'الفئات الرئيسية',
+      all_good: 'ممتاز! نتيجة الصفحة: 100/100', ready_pub: 'جاهز للنشر', restore_btn: 'استعادة للمسودة',
+    }
+  };
+
+  let currentLang = 'en';
+  function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key; }
+  function setLang(lang) {
+    currentLang = I18N[lang] ? lang : 'en';
+    document.documentElement.lang = currentLang;
+    document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const val = t(el.dataset.i18n);
+      if (val.includes('<')) el.innerHTML = val; else el.textContent = val;
+    });
+    renderAll();
+    renderVisualCats();
+  }
+
+  const IMG = {
+    pen_plastic: `<svg viewBox="0 0 80 80" fill="none"><rect x="33" y="8" width="14" height="46" rx="6" fill="#ea580c"/><rect x="47" y="14" width="4" height="20" rx="2" fill="#cbd5e1"/><polygon points="33,54 47,54 40,70" fill="#475569"/></svg>`,
+    pen_metal: `<svg viewBox="0 0 80 80" fill="none"><rect x="33" y="8" width="14" height="46" rx="5" fill="#1e293b"/><rect x="47" y="14" width="4" height="22" rx="2" fill="#eab308"/><polygon points="33,54 47,54 40,70" fill="#94a3b8"/></svg>`,
+    pen_eco: `<svg viewBox="0 0 80 80" fill="none"><rect x="33" y="8" width="14" height="46" rx="5" fill="#d6b286"/><rect x="47" y="14" width="4" height="20" rx="2" fill="#16a34a"/><polygon points="33,54 47,54 40,70" fill="#16a34a"/></svg>`,
+    thermos_steel: `<svg viewBox="0 0 80 80" fill="none"><rect x="29" y="8" width="22" height="10" rx="3" fill="#475569"/><rect x="24" y="18" width="32" height="54" rx="7" fill="#18181b"/><rect x="30" y="24" width="5" height="38" rx="2.5" fill="rgba(255,255,255,0.22)"/></svg>`,
+    thermos_mug: `<svg viewBox="0 0 80 80" fill="none"><rect x="22" y="16" width="32" height="50" rx="6" fill="#0284c7"/><path d="M54 26h8a6 6 0 0 1 0 22h-8" stroke="#0284c7" stroke-width="5" fill="none"/></svg>`,
+    notebook: `<svg viewBox="0 0 80 80" fill="none"><rect x="16" y="10" width="48" height="60" rx="6" fill="#1e3a8a"/><rect x="55" y="10" width="3.5" height="60" fill="#f97316"/></svg>`,
+    powerbank: `<svg viewBox="0 0 80 80" fill="none"><rect x="20" y="12" width="40" height="56" rx="8" fill="#18181b"/><path d="M41 36l-6 10h6l-2 10 8-12h-6l0-8z" fill="#f97316"/></svg>`,
+    bag: `<svg viewBox="0 0 80 80" fill="none"><path d="M28 28V20a12 12 0 0 1 24 0v8" stroke="#92400e" stroke-width="4" fill="none"/><rect x="16" y="26" width="48" height="44" rx="5" fill="#fef3c7" stroke="#d97706" stroke-width="2.5"/></svg>`,
+    vipset: `<svg viewBox="0 0 80 80" fill="none"><rect x="10" y="16" width="60" height="48" rx="6" fill="#18181b"/><rect x="16" y="22" width="22" height="36" rx="3" fill="#334155"/><rect x="44" y="22" width="7" height="36" rx="3" fill="#eab308"/></svg>`,
+  };
+  const IMG_KEYS = Object.keys(IMG);
+  const GRADS = [
+    { id: 'g1', label: 'Blue', css: 'linear-gradient(135deg,#2563eb,#0f172a)' },
+    { id: 'g2', label: 'Orange', css: 'linear-gradient(135deg,#ea580c,#9a3412)' },
+    { id: 'g3', label: 'Emerald', css: 'linear-gradient(135deg,#059669,#064e3b)' },
+    { id: 'g4', label: 'Slate', css: 'linear-gradient(135deg,#334155,#09090b)' },
+  ];
+
+  let catData = [
+    {
+      id: 'pens', name: 'Corporate Pens', count: 142, img: 'pen_plastic', home: true,
+      children: [
+        { id: 'k1', name: 'Plastic Pens', count: 68, img: 'pen_plastic', home: true },
+        { id: 'k2', name: 'Metal Laser Pens', count: 42, img: 'pen_metal', home: true },
+        { id: 'k3', name: 'Eco Seed Pens', count: 19, img: 'pen_eco', home: true },
+      ]
+    },
+    {
+      id: 'drinkware', name: 'Thermos & Drinkware', count: 68, img: 'thermos_steel', home: true,
+      children: [
+        { id: 't1', name: 'Steel Thermos', count: 31, img: 'thermos_steel', home: true },
+        { id: 't2', name: 'Travel Mugs', count: 22, img: 'thermos_mug', home: true },
+      ]
+    },
+    { id: 'tech', name: 'Tech Gadgets', count: 51, img: 'powerbank', home: true, children: [] },
+    { id: 'notebooks', name: 'Notebooks & Planners', count: 94, img: 'notebook', home: true, children: [] },
+    { id: 'bags', name: 'Tote & Canvas Bags', count: 43, img: 'bag', home: true, children: [] },
+    { id: 'vip', name: 'VIP Gift Sets', count: 29, img: 'vipset', home: true, children: [] },
+  ];
+
+  const BLOCKS = [
+    { group: 'Hero & Slider', type: 'slider', name: 'Hybrid Hero Slider', desc: 'DB Entity or manual slides + mobile image + per-slide schedule', defaults: { title: 'Corporate Collection 2026', source: 'manual', activeSlide: 0, aspectRatio: '5/2', slides: [{ title: 'Corporate Merch 2026', subtitle: 'Custom branded wholesale solutions with same-day proof approval', btn: 'Browse Catalog', bg: 'g1', alt: 'Corporate merch 2026', schedule: '' }, { title: 'Summer Drinkware Promo', subtitle: '20% off laser-engraved steel flasks on 500+ units', btn: 'View Offer', bg: 'g2', alt: '', schedule: 'Jun 15 - Aug 30' }], surface: 'default', anim: 'fade-up', divider: 'none', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: false, global: false, note: '' } },
+    { group: 'Hero & Slider', type: 'announcement', name: 'Announcement Bar', desc: 'Top campaign or shipping notice strip', defaults: { title: '⚡ Free laser engraving on corporate orders over $500!', surface: 'default', anim: 'none', divider: 'none', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: false, global: false, note: '' } },
+    { group: 'Category Showcases', type: 'cat_section', name: 'Main Category Showcase', desc: 'Left hero banner + child category photo cards', defaults: { title: 'Corporate Pens Collection', subtitle: 'UV and laser-engraving ready writing instruments', parentId: 'pens', bg: 'g1', showBanner: true, surface: 'default', anim: 'fade-up', divider: 'none', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: false, global: false, note: '' } },
+    { group: 'Category Showcases', type: 'cat_custom', name: 'Custom Category Grid', desc: 'Pick any categories + drag cards directly inside the block', defaults: { title: 'Most Popular for Trade Shows & Events', subtitle: 'Fast-dispatch promotional picks', catIds: ['pens', 'bags', 'tech', 'deleted_99'], surface: 'default', anim: 'fade-up', divider: 'none', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: false, global: false, note: '' } },
+    { group: 'Category Showcases', type: 'categories', name: 'Popular Categories (Auto)', desc: 'Synced live with Module 2 Visual Hierarchy Sorter', defaults: { title: 'Popular Categories', surface: 'default', anim: 'fade-in', divider: 'none', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: false, global: false, note: '' } },
+    { group: 'Layout & Code', type: 'columns', name: '2-Column Container (Slots)', desc: 'Nested layout slots (max depth 2)', defaults: { title: 'Why Choose LiveUX Storefront?', leftTitle: 'Instant Digital Proofs', leftBody: 'Receive free mockup approval before production starts.', rightTitle: 'Same-Day Stock Dispatch', rightBody: '1,200+ in-stock SKUs ready for immediate fulfillment.', surface: 'muted', anim: 'fade-up', divider: 'wave', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: false, global: false, note: '' } },
+    { group: 'Layout & Code', type: 'raw_html', name: 'Custom HTML / Safe Embed', desc: 'Role-guarded code block (sandboxed in editor)', defaults: { title: 'Showroom Map / Widget', mode: 'embed', code: '<iframe src="https://maps.google.com/..." title="Showroom"></iframe>', surface: 'default', anim: 'none', divider: 'none', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: false, global: false, note: '' } },
+    { group: 'Products & B2B', type: 'products', name: 'Dynamic Product Showcase', desc: 'Batch-preloaded product grid (zero N+1)', defaults: { title: 'Featured Wholesale Products', source: 'On Sale', surface: 'default', anim: 'fade-up', divider: 'none', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: false, global: false, note: '' } },
+    { group: 'Products & B2B', type: 'cta', name: 'B2B Fast Quote CTA', desc: 'Wholesale quote & dealer inquiry banner', defaults: { title: 'Need a Custom Wholesale Quote?', subtitle: 'Share your quantity and logo specs for same-day pricing.', btn: 'Request Quote', surface: 'primary-soft', anim: 'zoom-in', divider: 'none', devices: { d: true, m: true }, role: 'all', utm: '', startAt: '', endAt: '', locked: true, global: true, note: 'Update dealer tier copy on Monday' } },
+  ];
+
+  let pages = {
+    home: [
+      { id: 's1', type: 'slider', active: true, ...structuredClone(BLOCKS[0].defaults) },
+      { id: 's2', type: 'categories', active: true, ...structuredClone(BLOCKS[4].defaults) },
+      { id: 's3', type: 'cat_section', active: true, ...structuredClone(BLOCKS[2].defaults) },
+      { id: 's4', type: 'cat_custom', active: true, ...structuredClone(BLOCKS[3].defaults) },
+      { id: 's5', type: 'columns', active: true, ...structuredClone(BLOCKS[5].defaults) },
+      { id: 's6', type: 'raw_html', active: true, ...structuredClone(BLOCKS[6].defaults) },
+      { id: 's7', type: 'cta', active: true, ...structuredClone(BLOCKS[8].defaults) },
+    ],
+    landing_expo: [
+      { id: 'f1', type: 'announcement', active: true, ...structuredClone(BLOCKS[1].defaults), title: '🎪 Expo 2026 Special: 72-Hour Express Branded Delivery!', utm: 'expo2026' },
+      { id: 'f2', type: 'cat_custom', active: true, ...structuredClone(BLOCKS[3].defaults), title: 'Express Picks for Trade Show Booths', catIds: ['pens', 'bags', 'tech'] },
+      { id: 'f3', type: 'cta', active: true, ...structuredClone(BLOCKS[8].defaults) },
+    ]
+  };
+  pages.home[5].startAt = '2025-01-01';
+  pages.home[5].endAt = '2025-02-01';
+
+  let currentPageKey = 'home';
+  let historyStack = [];
+  let redoStack = [];
+  let revisions = [
+    { v: 2, at: 'Today 14:20', by: 'Admin', note: 'Added summer promo slide', snapshot: structuredClone(pages.home) },
+    { v: 1, at: 'Yesterday 18:05', by: 'Admin', note: 'Initial storefront layout', snapshot: structuredClone(pages.home.slice(0, 3)) },
+  ];
+  let styleClipboard = null;
+  let insertAtIndex = 0;
+  let dragSecIdx = null;
+  let dragCustomCard = null;
+  let drillParentId = null;
+  let dragCatIdx = null;
+  let selectedCatIds = new Set();
+  let drawerTab = 'content';
+
+  function getSections() { return pages[currentPageKey]; }
+  function setSections(arr) { pages[currentPageKey] = arr; }
+  function pushHistory() {
+    historyStack.push(JSON.stringify(getSections()));
+    if (historyStack.length > 30) historyStack.shift();
+    redoStack = [];
+    updateHistoryBtns();
+  }
+  function updateHistoryBtns() {
+    document.getElementById('undoBtn').disabled = historyStack.length === 0;
+    document.getElementById('redoBtn').disabled = redoStack.length === 0;
+  }
+  function undo() { if (!historyStack.length) return; redoStack.push(JSON.stringify(getSections())); setSections(JSON.parse(historyStack.pop())); updateHistoryBtns(); renderAll(); showToast(t('toast_undo')); }
+  function redo() { if (!redoStack.length) return; historyStack.push(JSON.stringify(getSections())); setSections(JSON.parse(redoStack.pop())); updateHistoryBtns(); renderAll(); showToast(t('toast_redo')); }
+  function grad(id) { return (GRADS.find(g => g.id === id) || GRADS[0]).css; }
+  function metaOf(type) { return BLOCKS.find(b => b.type === type) || { name: type }; }
+  function findCat(id) { return catData.find(c => c.id === id); }
+  function ed(id, key) { return `contenteditable="true" onblur="inlineSave('${id}','${key}',this.textContent)"`; }
+
+  function runAudit() {
+    const issues = [];
+    const secs = getSections();
+    if (secs.every(s => !s.active)) {
+      issues.push({ severity: 'err', secId: null, msg: 'All blocks are hidden; publishing will render an empty page.' });
+    }
+    secs.forEach(s => {
+      if (s.type === 'cat_custom') {
+        const broken = (s.catIds || []).filter(cid => !findCat(cid));
+        if (broken.length) {
+          issues.push({
+            severity: 'err', secId: s.id,
+            msg: `"${s.title}" references ${broken.length} deleted category ID (${broken.join(', ')}).`,
+            fixLabel: 'Remove Invalid IDs',
+            fix: () => { pushHistory(); s.catIds = s.catIds.filter(cid => !!findCat(cid)); renderAll(); }
+          });
+        }
+      }
+      if (s.type === 'slider' && s.source === 'manual') {
+        const missingAlt = (s.slides || []).filter(sl => !sl.alt || !sl.alt.trim()).length;
+        if (missingAlt) {
+          issues.push({
+            severity: 'warn', secId: s.id,
+            msg: `Hero Slider has ${missingAlt} slide(s) missing SEO alt text.`,
+            fixLabel: 'Generate Alt Text',
+            fix: () => { pushHistory(); s.slides.forEach(sl => { if (!sl.alt) sl.alt = sl.title || 'Hero Banner'; }); renderAll(); }
+          });
+        }
+      }
+      if (s.startAt && s.endAt && s.endAt < s.startAt) {
+        issues.push({
+          severity: 'err', secId: s.id,
+          msg: `"${metaOf(s.type).name}" has endAt earlier than startAt.`,
+          fixLabel: 'Clear End Date',
+          fix: () => { pushHistory(); s.endAt = ''; renderAll(); }
+        });
+      }
+      if (s.endAt && s.endAt < '2026-12-06' && s.active) {
+        issues.push({
+          severity: 'warn', secId: s.id,
+          msg: `"${metaOf(s.type).name}" expired on ${s.endAt} but is still active on canvas.`,
+          fixLabel: 'Hide Expired Block',
+          fix: () => { pushHistory(); s.active = false; renderAll(); }
+        });
+      }
+      if (s.devices && !s.devices.d && !s.devices.m) {
+        issues.push({
+          severity: 'warn', secId: s.id,
+          msg: `"${metaOf(s.type).name}" is hidden on both Desktop and Mobile.`,
+          fixLabel: 'Enable All Devices',
+          fix: () => { pushHistory(); s.devices = { d: true, m: true }; renderAll(); }
+        });
+      }
+    });
+    const score = Math.max(40, 100 - issues.reduce((acc, i) => acc + (i.severity === 'err' ? 12 : 5), 0));
+    return { score, issues };
+  }
+
+  function updateAuditBadge() {
+    const { score, issues } = runAudit();
+    const btn = document.getElementById('auditBtn');
+    const errs = issues.filter(i => i.severity === 'err').length;
+    btn.innerHTML = issues.length
+      ? `${t('btn_auditor')} <span class="pill ${errs ? 'err' : 'warn'}">${score}/100 · ${issues.length}</span>`
+      : `${t('btn_auditor')} <span class="pill ok">100/100 ✓</span>`;
+  }
+
+  function openAuditModal() {
+    const { score, issues } = runAudit();
+    const host = document.getElementById('auditHost');
+    if (!issues.length) {
+      host.innerHTML = `<div class="audit-row" style="border-color:var(--emerald)"><div><strong>${t('all_good')}</strong></div><span class="pill ok">${t('ready_pub')}</span></div>`;
+    } else {
+      host.innerHTML = `<div style="font-size:12px;font-weight:700">Score: <span class="pill ${score < 80 ? 'err' : 'warn'}">${score}/100</span> (${issues.length})</div>` +
+        issues.map((it, idx) => `
+          <div class="audit-row ${it.severity}">
+            <div style="font-size:12px"><strong>${it.severity === 'err' ? '⛔ Error' : '⚠ Warning'}:</strong> ${it.msg}</div>
+            <div style="display:flex;gap:5px;flex-shrink:0">
+              ${it.secId ? `<button class="btn" style="height:26px;font-size:10.5px" onclick="closeAuditModal();scrollToSec('${it.secId}')">Locate</button>` : ''}
+              ${it.fix ? `<button class="btn btn-primary" style="height:26px;font-size:10.5px" onclick="runAuditFix(${idx})">⚡ ${it.fixLabel}</button>` : ''}
+            </div>
+          </div>`).join('');
+    }
+    document.getElementById('auditModal').classList.add('open');
+  }
+  function runAuditFix(idx) { const { issues } = runAudit(); if (issues[idx]?.fix) { issues[idx].fix(); openAuditModal(); showToast(t('toast_fixed')); } }
+  function closeAuditModal() { document.getElementById('auditModal').classList.remove('open'); }
+
+  function renderOutline() {
+    const secs = getSections(); const { issues } = runAudit();
+    document.getElementById('outlineHost').innerHTML = secs.map((s, idx) => {
+      const secIssues = issues.filter(i => i.secId === s.id);
+      return `<div class="outline-item ${!s.active ? 'off' : ''} ${secIssues.length ? 'has-issue' : ''}" onclick="scrollToSec('${s.id}')">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${idx + 1}. ${metaOf(s.type).name}</span>
+        <span class="outline-badges">${s.locked?'🔒':''}${s.global?'🌐':''}${secIssues.length?'⚠':''}${!s.active?'🚫':''}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function renderCanvas() {
+    const secs = getSections(); const { issues } = runAudit();
+    const host = document.getElementById('canvasHost');
+    let html = `<div class="insert-line ${secs.length === 0 ? 'always' : ''}"><button class="insert-btn" onclick="openLib(0)">${t('insert_here')}</button></div>`;
+    secs.forEach((s, idx) => {
+      const secIssues = issues.filter(i => i.secId === s.id);
+      const surfaceClass = s.surface === 'muted' ? 'surface-muted' : (s.surface === 'primary-soft' ? 'surface-primary-soft' : '');
+      html += `
+        <div class="canvas-block ${!s.active ? 'hidden-block' : ''} ${surfaceClass}" id="blk-${s.id}" draggable="${!s.locked}" data-sidx="${idx}" oncontextmenu="openCtxMenu(event,'${s.id}')">
+          <div class="meta-strip">
+            ${s.global ? `<span class="meta-tag global">🌐 Global Sync</span>` : ''}
+            ${s.locked ? `<span class="meta-tag">🔒 Locked</span>` : ''}
+            ${s.note ? `<span class="meta-tag note" title="${s.note}">📝 ${s.note.slice(0,28)}${s.note.length>28?'…':''}</span>` : ''}
+            ${s.utm ? `<span class="meta-tag">🎯 UTM: ${s.utm}</span>` : ''}
+            ${s.role && s.role !== 'all' ? `<span class="meta-tag">👤 ${s.role}</span>` : ''}
+            ${secIssues.length ? `<span class="meta-tag ${secIssues[0].severity}" style="cursor:pointer" onclick="openAuditModal()">⚠ ${secIssues.length} Audit Issue</span>` : ''}
+          </div>
+          <div class="float-bar">
+            <span class="float-label">${s.locked ? '🔒' : '⋮⋮'} ${metaOf(s.type).name}</span>
+            ${!s.locked ? `<button class="fb-btn" onclick="moveSec(${idx},-1)">↑</button><button class="fb-btn" onclick="moveSec(${idx},1)">↓</button>` : ''}
+            <button class="fb-btn" onclick="dupSec('${s.id}')">⧉</button>
+            <button class="fb-btn" onclick="toggleSec('${s.id}')">${s.active ? '👁' : '🚫'}</button>
+            <button class="fb-btn" onclick="openDrawer('${s.id}')">${t('settings')}</button>
+            ${!s.locked ? `<button class="fb-btn del" onclick="delSec('${s.id}')">✕</button>` : ''}
+          </div>
+          ${renderBlock(s)}
+          ${s.divider === 'wave' ? `<svg class="shape-wave" viewBox="0 0 1200 40" preserveAspectRatio="none"><path d="M0,20 C300,45 900,-5 1200,20 L1200,40 L0,40 Z" fill="currentColor"/></svg>` : ''}
+        </div>
+        <div class="insert-line"><button class="insert-btn" onclick="openLib(${idx + 1})">${t('insert_here')}</button></div>
+      `;
+    });
+    host.innerHTML = html;
+    bindCanvasDragDrop(host);
+  }
+
+  function renderBlock(s) {
+    if (s.type === 'slider') {
+      const slides = s.slides || [];
+      const curIdx = Math.min(s.activeSlide || 0, Math.max(0, slides.length - 1));
+      const sl = slides[curIdx] || { title: 'Slide', subtitle: '', btn: 'Explore', bg: 'g1' };
+      return `<div class="hero-box" style="background:${grad(sl.bg)}">
+        <div style="display:flex;gap:6px;align-items:center">
+          <span style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;background:rgba(255,255,255,0.18);padding:2px 8px;border-radius:999px">
+            ${s.source === 'entity' ? 'DB Entity Slider (Auto)' : 'Inline Slides · Autoplay Paused in Editor'}
+          </span>
+          ${sl.schedule ? `<span style="font-size:10px;background:rgba(0,0,0,0.35);padding:2px 8px;border-radius:999px">📅 ${sl.schedule}</span>` : ''}
+        </div>
+        <h2 style="font-size:21px;font-weight:800;line-height:1.15" contenteditable="true" onblur="inlineSlideSave('${s.id}',${curIdx},'title',this.textContent)">${sl.title}</h2>
+        <p style="font-size:12px;opacity:.92;max-width:440px" contenteditable="true" onblur="inlineSlideSave('${s.id}',${curIdx},'subtitle',this.textContent)">${sl.subtitle || ''}</p>
+        <div><span style="display:inline-block;margin-top:4px;background:#fff;color:#18181b;font-size:11px;font-weight:700;padding:6px 13px;border-radius:8px">${sl.btn || 'Explore'} →</span></div>
+        <div class="slider-editor-bar">
+          <button onclick="switchSlide('${s.id}',-1)">‹</button>
+          <span>Slide ${curIdx + 1}/${slides.length}</span>
+          <button onclick="switchSlide('${s.id}',1)">›</button>
+          <button onclick="addSlide('${s.id}')">+ Slide</button>
+        </div>
+      </div>`;
+    }
+    if (s.type === 'cat_section') {
+      const parent = findCat(s.parentId) || catData[0];
+      const subs = parent.children.length ? parent.children : [parent];
+      return `<div class="cat-sec-wrap">
+        <div class="cat-sec-head">
+          <div>
+            <span class="pill" style="margin-bottom:4px">Main Category · ${parent.name}</span>
+            <h3 style="font-size:15px;font-weight:800" ${ed(s.id,'title')}>${s.title}</h3>
+            <p style="font-size:11px;color:var(--muted-fg)" ${ed(s.id,'subtitle')}>${s.subtitle || ''}</p>
+          </div>
+          <span style="font-size:11px;font-weight:700;color:var(--primary)">All ${parent.name} (${parent.count}) →</span>
+        </div>
+        <div class="${s.showBanner ? 'cat-sec-layout' : ''}">
+          ${s.showBanner ? `<div class="cat-sec-hero" style="background:${grad(s.bg)}"><div style="width:54px;height:54px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;padding:7px">${IMG[parent.img]}</div><div><div style="font-size:14px;font-weight:800">${parent.name}</div><div style="font-size:10.5px;opacity:.9">${subs.length} subcategories · ${parent.count} items</div></div></div>` : ''}
+          <div class="sf-cat-grid cols-4">${subs.map(c => `<div class="sf-cat-card"><div class="sf-cat-stage">${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${c.name}</div><div class="sf-cat-count">${c.count} items</div></div></div>`).join('')}</div>
+        </div>
+      </div>`;
+    }
+    if (s.type === 'cat_custom') {
+      return `<div class="cat-sec-wrap">
+        <div class="cat-sec-head">
+          <div>
+            <span class="pill" style="margin-bottom:4px">Custom Collection · Drag Cards Inside Block</span>
+            <h3 style="font-size:15px;font-weight:800" ${ed(s.id,'title')}>${s.title}</h3>
+            <p style="font-size:11px;color:var(--muted-fg)" ${ed(s.id,'subtitle')}>${s.subtitle || ''}</p>
+          </div>
+          <button class="btn" style="height:26px;font-size:10.5px" onclick="openDrawer('${s.id}')">Pick Categories</button>
+        </div>
+        <div class="sf-cat-grid cols-4">
+          ${(s.catIds || []).map((cid, ci) => {
+            const c = findCat(cid);
+            if (!c) return `<div class="sf-cat-card broken"><div class="sf-cat-stage" style="background:transparent;font-size:22px">⚠</div><div class="sf-cat-body"><div class="sf-cat-title" style="color:var(--red)">Deleted (${cid})</div><div class="sf-cat-count">Auto-hidden live</div></div></div>`;
+            return `<div class="sf-cat-card custom-cat-card" draggable="true" data-sec-id="${s.id}" data-cc-idx="${ci}"><div class="sf-cat-stage"><span class="mini-grip">⋮⋮</span>${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${c.name}</div><div class="sf-cat-count">${c.count} items</div></div></div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }
+    if (s.type === 'categories') {
+      const list = catData.filter(c => c.home).slice(0, 6);
+      return `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><strong style="font-size:14px" ${ed(s.id,'title')}>${s.title}</strong><span style="font-size:11px;color:var(--primary);font-weight:600">All Categories →</span></div><div class="sf-cat-grid">${list.map(c => `<div class="sf-cat-card"><div class="sf-cat-stage">${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${c.name}</div></div></div>`).join('')}</div></div>`;
+    }
+    if (s.type === 'columns') {
+      return `<div><strong style="font-size:14px;display:block;margin-bottom:9px" ${ed(s.id,'title')}>${s.title}</strong><div class="cols-grid"><div class="col-slot"><span class="pill" style="align-self:flex-start">Slot: Left</span><strong style="font-size:13px" ${ed(s.id,'leftTitle')}>${s.leftTitle}</strong><p style="font-size:11.5px;color:var(--muted-fg)" ${ed(s.id,'leftBody')}>${s.leftBody}</p></div><div class="col-slot"><span class="pill" style="align-self:flex-start">Slot: Right</span><strong style="font-size:13px" ${ed(s.id,'rightTitle')}>${s.rightTitle}</strong><p style="font-size:11.5px;color:var(--muted-fg)" ${ed(s.id,'rightBody')}>${s.rightBody}</p></div></div></div>`;
+    }
+    if (s.type === 'raw_html') {
+      return `<div class="raw-html-box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><strong style="color:#60a5fa">&lt;/&gt; ${s.title} (${s.mode === 'embed' ? 'Safe Embed' : 'Role-Guarded Raw HTML'})</strong><span style="font-size:10px;color:#a1a1aa">Sandboxed in editor (no raw &lt;script&gt; execution)</span></div><pre style="white-space:pre-wrap;color:#a7f3d0">${(s.code || '').replace(/</g,'&lt;')}</pre></div>`;
+    }
+    if (s.type === 'announcement') return `<div class="ann-bar"><span ${ed(s.id,'title')}>${s.title}</span></div>`;
+    if (s.type === 'products') {
+      return `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><strong style="font-size:14px" ${ed(s.id,'title')}>${s.title}</strong><span class="pill">${s.source}</span></div><div class="prod-grid">${[['2506 Eco Pen','$0.85','pen_plastic'],['TRM-500 Steel Flask','$12.40','thermos_steel'],['AJ-26 Leather Notebook','$6.90','notebook'],['PB-10K Powerbank','$19.50','powerbank']].map(([n,p,im]) => `<div class="prod-card"><div class="prod-img">${IMG[im]}</div><div style="font-size:11px;font-weight:600">${n}</div><div style="font-size:11.5px;font-weight:700;color:var(--emerald)">${p}</div></div>`).join('')}</div></div>`;
+    }
+    return `<div class="cta-strip"><div><strong style="font-size:14px;display:block" ${ed(s.id,'title')}>${s.title}</strong><span style="font-size:11.5px;color:var(--muted-fg)" ${ed(s.id,'subtitle')}>${s.subtitle || ''}</span></div><span class="btn btn-primary">${s.btn || 'Request Quote'} →</span></div>`;
+  }
+
+  function bindCanvasDragDrop(host) {
+    const secs = getSections();
+    host.querySelectorAll('.canvas-block').forEach(el => {
+      el.addEventListener('dragstart', (e) => { if (e.target.closest('.custom-cat-card')) return; dragSecIdx = Number(el.dataset.sidx); });
+      el.addEventListener('dragover', (e) => { if (dragCustomCard) return; e.preventDefault(); el.classList.add('drag-over'); });
+      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+      el.addEventListener('drop', (e) => {
+        if (dragCustomCard) return; e.preventDefault(); el.classList.remove('drag-over');
+        const target = Number(el.dataset.sidx);
+        if (dragSecIdx === null || dragSecIdx === target) return;
+        pushHistory(); const [m] = secs.splice(dragSecIdx, 1); secs.splice(target, 0, m); dragSecIdx = null; renderAll();
+      });
+    });
+    host.querySelectorAll('.custom-cat-card').forEach(card => {
+      card.addEventListener('dragstart', (e) => { e.stopPropagation(); dragCustomCard = { secId: card.dataset.secId, idx: Number(card.dataset.ccIdx) }; });
+      card.addEventListener('dragover', (e) => { if (!dragCustomCard || dragCustomCard.secId !== card.dataset.secId) return; e.preventDefault(); e.stopPropagation(); card.classList.add('drag-over'); });
+      card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+      card.addEventListener('drop', (e) => {
+        if (!dragCustomCard || dragCustomCard.secId !== card.dataset.secId) return;
+        e.preventDefault(); e.stopPropagation(); card.classList.remove('drag-over');
+        const sec = secs.find(x => x.id === card.dataset.secId); const targetIdx = Number(card.dataset.ccIdx);
+        if (sec && dragCustomCard.idx !== targetIdx) { pushHistory(); const [moved] = sec.catIds.splice(dragCustomCard.idx, 1); sec.catIds.splice(targetIdx, 0, moved); }
+        dragCustomCard = null; renderAll();
+      });
+      card.addEventListener('dragend', () => { dragCustomCard = null; });
+    });
+  }
+
+  function switchSlide(id, dir) { const s = getSections().find(x => x.id === id); if (!s?.slides.length) return; s.activeSlide = ((s.activeSlide || 0) + dir + s.slides.length) % s.slides.length; renderCanvas(); }
+  function addSlide(id) { const s = getSections().find(x => x.id === id); if (!s) return; pushHistory(); s.slides.push({ title: 'New Campaign Slide', subtitle: 'Subtitle goes here', btn: 'Explore', bg: GRADS[s.slides.length % GRADS.length].id, alt: 'New campaign', schedule: '' }); s.activeSlide = s.slides.length - 1; renderAll(); showToast('Slide added'); }
+  function inlineSlideSave(id, idx, key, val) { const s = getSections().find(x => x.id === id); if (s?.slides[idx]) { s.slides[idx][key] = val.trim(); updateAuditBadge(); } }
+  function inlineSave(id, key, val) { const s = getSections().find(x => x.id === id); if (s) { s[key] = val.trim(); updateAuditBadge(); } }
+  function moveSec(idx, dir) { const secs = getSections(); const ni = idx + dir; if (ni < 0 || ni >= secs.length) return; pushHistory(); const [m] = secs.splice(idx, 1); secs.splice(ni, 0, m); renderAll(); }
+  function dupSec(id) { const secs = getSections(); const i = secs.findIndex(x => x.id === id); if (i < 0) return; pushHistory(); secs.splice(i + 1, 0, structuredClone({ ...secs[i], id: 's' + Date.now(), locked: false })); renderAll(); showToast('Block duplicated'); }
+  function toggleSec(id) { const s = getSections().find(x => x.id === id); if (s) { pushHistory(); s.active = !s.active; renderAll(); } }
+  function delSec(id) { pushHistory(); setSections(getSections().filter(x => x.id !== id)); renderAll(); showToast('Block removed (Ctrl+Z to undo)'); }
+  function scrollToSec(id) { const el = document.getElementById('blk-' + id); if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('highlight-pulse'); setTimeout(() => el.classList.remove('highlight-pulse'), 1100); }
+
+  function openCtxMenu(e, id) {
+    e.preventDefault(); const s = getSections().find(x => x.id === id); if (!s) return;
+    const m = document.getElementById('ctxMenu');
+    m.innerHTML = `
+      <button class="ctx-item" onclick="closeCtxMenu();openDrawer('${id}')"><span>${t('ctx_settings')}</span></button>
+      <button class="ctx-item" onclick="closeCtxMenu();dupSec('${id}')"><span>${t('ctx_dup')}</span><kbd>Ctrl+D</kbd></button>
+      <div class="ctx-sep"></div>
+      <button class="ctx-item" onclick="copyStyle('${id}')"><span>${t('ctx_copy_style')}</span></button>
+      <button class="ctx-item" onclick="pasteStyle('${id}')" ${!styleClipboard ? 'disabled style="opacity:.4"' : ''}><span>${t('ctx_paste_style')}</span></button>
+      <div class="ctx-sep"></div>
+      <button class="ctx-item" onclick="toggleProp('${id}','locked')"><span>${s.locked ? t('ctx_unlock') : t('ctx_lock')}</span></button>
+      <button class="ctx-item" onclick="toggleProp('${id}','global')"><span>${s.global ? t('ctx_detach') : t('ctx_global')}</span></button>
+      <button class="ctx-item" onclick="promptNote('${id}')"><span>${t('ctx_note')}</span></button>
+      ${!s.locked ? `<div class="ctx-sep"></div><button class="ctx-item danger" onclick="closeCtxMenu();delSec('${id}')"><span>${t('ctx_delete')}</span></button>` : ''}
+    `;
+    m.style.left = Math.min(e.clientX, window.innerWidth - 210) + 'px';
+    m.style.top = Math.min(e.clientY, window.innerHeight - 280) + 'px';
+    m.classList.add('open');
+  }
+  function closeCtxMenu() { document.getElementById('ctxMenu').classList.remove('open'); }
+  document.addEventListener('click', closeCtxMenu);
+  function copyStyle(id) { const s = getSections().find(x => x.id === id); if (s) { styleClipboard = { surface: s.surface, anim: s.anim, divider: s.divider }; showToast('Block style copied'); } closeCtxMenu(); }
+  function pasteStyle(id) { const s = getSections().find(x => x.id === id); if (s && styleClipboard) { pushHistory(); Object.assign(s, styleClipboard); renderAll(); showToast('Style pasted'); } closeCtxMenu(); }
+  function toggleProp(id, prop) { const s = getSections().find(x => x.id === id); if (s) { pushHistory(); s[prop] = !s[prop]; renderAll(); } closeCtxMenu(); }
+  function promptNote(id) { closeCtxMenu(); const s = getSections().find(x => x.id === id); if (!s) return; const val = prompt('Internal editorial note (never shown on storefront):', s.note || ''); if (val !== null) { pushHistory(); s.note = val.trim(); renderAll(); } }
+
+  function openDrawer(id, tab = drawerTab) {
+    drawerTab = tab; const s = getSections().find(x => x.id === id); if (!s) return;
+    let body = '';
+    if (tab === 'content') {
+      body = `
+        <div class="field"><label>Title</label><input value="${s.title || ''}" oninput="updSec('${s.id}','title',this.value)" /></div>
+        ${s.subtitle !== undefined ? `<div class="field"><label>Subtitle</label><input value="${s.subtitle}" oninput="updSec('${s.id}','subtitle',this.value)" /></div>` : ''}
+        ${s.type === 'slider' ? `<div class="field"><label>Slide Source</label><select onchange="updSec('${s.id}','source',this.value);openDrawer('${s.id}','content')"><option value="manual" ${s.source==='manual'?'selected':''}>Inline Slides (Page-Specific)</option><option value="entity" ${s.source==='entity'?'selected':''}>DB Slider Entity (Auto)</option></select></div>` : ''}
+        ${s.type === 'cat_section' ? `<div class="field"><label>Root Category</label><select onchange="updSec('${s.id}','parentId',this.value);openDrawer('${s.id}','content')">${catData.map(c => `<option value="${c.id}" ${s.parentId===c.id?'selected':''}>${c.name}</option>`).join('')}</select></div><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px"><input type="checkbox" ${s.showBanner?'checked':''} onchange="updSec('${s.id}','showBanner',this.checked)" /> Show Left Hero Banner</label>` : ''}
+        ${s.type === 'cat_custom' ? `<div class="field"><label>Categories</label><div class="cat-pick-list">${catData.map(c => { const on = (s.catIds||[]).includes(c.id); return `<div class="cat-pick-item ${on?'checked':''}" onclick="toggleCustomCat('${s.id}','${c.id}')">${on?'✓':'+'} ${c.name}</div>`; }).join('')}</div></div>` : ''}
+        ${s.type === 'raw_html' ? `<div class="field"><label>Mode</label><select onchange="updSec('${s.id}','mode',this.value)"><option value="embed" ${s.mode==='embed'?'selected':''}>Safe Embed (Allowlist)</option><option value="raw" ${s.mode==='raw'?'selected':''}>Trusted Raw HTML (Super Admin)</option></select></div><div class="field"><label>Code</label><textarea oninput="updSec('${s.id}','code',this.value)">${s.code || ''}</textarea></div>` : ''}
+        ${s.bg ? `<div class="field"><label>Cover Media (LiveUX FileManager)</label><div class="fm-picker">${GRADS.map(g => `<div class="fm-thumb ${s.bg===g.id?'active':''}" style="background:${g.css}" onclick="updSec('${s.id}','bg','${g.id}');openDrawer('${s.id}','content')">${g.label}</div>`).join('')}</div></div>` : ''}
+      `;
+    } else if (tab === 'style') {
+      body = `
+        <div class="field"><label>Surface Token</label><select onchange="updSec('${s.id}','surface',this.value)"><option value="default" ${s.surface==='default'?'selected':''}>Default</option><option value="muted" ${s.surface==='muted'?'selected':''}>Muted</option><option value="primary-soft" ${s.surface==='primary-soft'?'selected':''}>Primary Soft</option></select></div>
+        <div class="field"><label>Entrance Animation (Motion)</label><select onchange="updSec('${s.id}','anim',this.value)"><option value="none" ${s.anim==='none'?'selected':''}>None</option><option value="fade-up" ${s.anim==='fade-up'?'selected':''}>Fade Up</option><option value="fade-in" ${s.anim==='fade-in'?'selected':''}>Fade In</option><option value="zoom-in" ${s.anim==='zoom-in'?'selected':''}>Zoom In</option></select></div>
+        <div class="field"><label>Shape Divider</label><select onchange="updSec('${s.id}','divider',this.value)"><option value="none" ${s.divider==='none'?'selected':''}>None</option><option value="wave" ${s.divider==='wave'?'selected':''}>Bottom Wave (SVG)</option></select></div>
+        <div class="field"><label>Editorial Note</label><input value="${s.note || ''}" oninput="updSec('${s.id}','note',this.value)" /></div>
+      `;
+    } else {
+      body = `
+        <div style="display:flex;gap:14px"><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" ${s.devices?.d!==false?'checked':''} onchange="updDevice('${s.id}','d',this.checked)" /> Desktop</label><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" ${s.devices?.m!==false?'checked':''} onchange="updDevice('${s.id}','m',this.checked)" /> Mobile</label></div>
+        <div class="field"><label>Audience / Role</label><select onchange="updSec('${s.id}','role',this.value)"><option value="all" ${s.role==='all'?'selected':''}>Everyone</option><option value="ROLE_DEALER" ${s.role==='ROLE_DEALER'?'selected':''}>Dealers Only (B2B)</option><option value="guest" ${s.role==='guest'?'selected':''}>Guests Only</option></select></div>
+        <div class="field"><label>UTM Campaign</label><input value="${s.utm || ''}" placeholder="e.g. expo2026" oninput="updSec('${s.id}','utm',this.value)" /></div>
+        <div class="field"><label>Start Date</label><input type="date" value="${s.startAt || ''}" oninput="updSec('${s.id}','startAt',this.value)" /></div>
+        <div class="field"><label>End Date</label><input type="date" value="${s.endAt || ''}" oninput="updSec('${s.id}','endAt',this.value)" /></div>
+        <label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px"><input type="checkbox" ${s.locked?'checked':''} onchange="updSec('${s.id}','locked',this.checked)" /> 🔒 Lock Block</label>
+      `;
+    }
+    document.getElementById('drawerContent').innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:10px">
+        <div><strong style="font-size:14px">${metaOf(s.type).name}</strong><div style="font-size:10.5px;color:var(--muted-fg)">Auto-generated from BlockSchema</div></div>
+        <button class="btn" style="height:26px;padding:0 8px" onclick="closeDrawer()">✕</button>
+      </div>
+      <div class="seg" style="width:100%">
+        <button style="flex:1" class="${tab==='content'?'active':''}" onclick="openDrawer('${s.id}','content')">${t('tab_content')}</button>
+        <button style="flex:1" class="${tab==='style'?'active':''}" onclick="openDrawer('${s.id}','style')">${t('tab_style')}</button>
+        <button style="flex:1" class="${tab==='rules'?'active':''}" onclick="openDrawer('${s.id}','rules')">${t('tab_rules')}</button>
+      </div>
+      ${body}
+      <div style="margin-top:auto;border-top:1px solid var(--border);padding-top:10px"><button class="btn btn-primary" style="width:100%;justify-content:center" onclick="closeDrawer()">${t('done')}</button></div>
+    `;
+    document.getElementById('drawerBg').classList.add('open');
+  }
+  function closeDrawer() { document.getElementById('drawerBg').classList.remove('open'); }
+  function updSec(id, k, v) { const s = getSections().find(x => x.id === id); if (s) { s[k] = v; renderAll(); } }
+  function updDevice(id, k, v) { const s = getSections().find(x => x.id === id); if (s) { s.devices = s.devices || { d: true, m: true }; s.devices[k] = v; renderAll(); } }
+  function toggleCustomCat(secId, catId) { const s = getSections().find(x => x.id === secId); if (!s) return; pushHistory(); if (s.catIds.includes(catId)) s.catIds = s.catIds.filter(x => x !== catId); else s.catIds.push(catId); renderAll(); openDrawer(secId, 'content'); }
+
+  function openLib(idx) {
+    insertAtIndex = idx;
+    const groups = [...new Set(BLOCKS.map(b => b.group))];
+    document.getElementById('libGroupsHost').innerHTML = groups.map(g => `<div class="lib-group-title">${g}</div><div class="lib-grid">${BLOCKS.filter(b => b.group === g).map(b => `<button class="lib-btn" onclick="addSec('${b.type}')"><strong>+ ${b.name}</strong><span>${b.desc}</span></button>`).join('')}</div>`).join('');
+    document.getElementById('libModal').classList.add('open');
+  }
+  function closeLib() { document.getElementById('libModal').classList.remove('open'); }
+  function addSec(type) { const def = BLOCKS.find(b => b.type === type); pushHistory(); getSections().splice(insertAtIndex, 0, structuredClone({ id: 's' + Date.now(), type, active: true, ...def.defaults })); closeLib(); closeCmdPalette(); renderAll(); showToast(`Added "${def.name}"`); }
+
+  function openCmdPalette() { document.getElementById('cmdInput').value = ''; renderCmdResults(); document.getElementById('cmdModal').classList.add('open'); setTimeout(() => document.getElementById('cmdInput').focus(), 40); }
+  function closeCmdPalette() { document.getElementById('cmdModal').classList.remove('open'); }
+  function renderCmdResults() {
+    const q = document.getElementById('cmdInput').value.toLowerCase().trim();
+    const blockHits = BLOCKS.filter(b => !q || b.name.toLowerCase().includes(q) || b.desc.toLowerCase().includes(q));
+    const secHits = getSections().filter(s => !q || metaOf(s.type).name.toLowerCase().includes(q) || (s.title || '').toLowerCase().includes(q));
+    document.getElementById('cmdResults').innerHTML =
+      `<div class="lib-group-title">Insert Block</div>` +
+      blockHits.map(b => `<button class="ctx-item" onclick="insertAtIndex=getSections().length;addSec('${b.type}')"><span>+ ${b.name}</span><span style="font-size:10px;color:var(--muted-fg)">${b.group}</span></button>`).join('') +
+      `<div class="lib-group-title">Jump to Section</div>` +
+      secHits.map(s => `<button class="ctx-item" onclick="closeCmdPalette();scrollToSec('${s.id}')"><span>↳ ${metaOf(s.type).name}: ${s.title || ''}</span></button>`).join('');
+  }
+
+  function openRevisionModal() {
+    document.getElementById('revList').innerHTML = revisions.map((r, i) => `<div class="audit-row"><div style="font-size:11.5px"><strong>v${r.v}</strong> · ${r.at} (${r.by}) — <span style="color:var(--muted-fg)">${r.note}</span></div><button class="btn" style="height:26px;font-size:10.5px" onclick="restoreRev(${i})">${t('restore_btn')}</button></div>`).join('');
+    document.getElementById('jsonArea').value = JSON.stringify({ page: currentPageKey, sections: getSections() }, null, 2);
+    document.getElementById('revModal').classList.add('open');
+  }
+  function closeRevisionModal() { document.getElementById('revModal').classList.remove('open'); }
+  function restoreRev(i) { pushHistory(); setSections(structuredClone(revisions[i].snapshot)); closeRevisionModal(); renderAll(); showToast(`Restored v${revisions[i].v} to draft`); }
+  function copyJson() { navigator.clipboard?.writeText(document.getElementById('jsonArea').value); showToast('JSON copied to clipboard'); }
+  function importJson() { try { const parsed = JSON.parse(document.getElementById('jsonArea').value); const arr = Array.isArray(parsed) ? parsed : parsed.sections; if (!Array.isArray(arr)) throw new Error(); pushHistory(); setSections(arr); closeRevisionModal(); renderAll(); showToast('JSON imported!'); } catch { showToast('Invalid JSON'); } }
+  function publishPage() {
+    const { issues } = runAudit(); const errs = issues.filter(i => i.severity === 'err');
+    if (errs.length) { openAuditModal(); showToast(`Blocked: ${errs.length} critical audit error(s)!`); return; }
+    revisions.unshift({ v: revisions[0].v + 1, at: 'Just now', by: 'Admin', note: 'Published live', snapshot: structuredClone(getSections()) });
+    showToast(`Published "${currentPageKey}" as v${revisions[0].v}!`);
+  }
+
+  function renderVisualCats() {
+    const parent = drillParentId ? findCat(drillParentId) : null;
+    const rawList = parent ? parent.children : catData;
+    const q = (document.getElementById('catSearch')?.value || '').toLowerCase().trim();
+    const onlyHome = document.getElementById('catOnlyHome')?.checked;
+    const list = rawList.filter(c => (!q || c.name.toLowerCase().includes(q)) && (!onlyHome || c.home));
+
+    document.getElementById('catCrumb').innerHTML = parent
+      ? `<button class="crumb-link" onclick="drillParentId=null;selectedCatIds.clear();renderVisualCats()">← ${t('root_cats')}</button><span style="color:var(--muted-fg)">/</span><span>${parent.name} (${rawList.length})</span>`
+      : `<span>${t('root_cats')} (${rawList.length})</span><span class="pill">Live Storefront Card</span>`;
+
+    document.getElementById('bulkHideBtn').style.display = selectedCatIds.size ? 'inline-flex' : 'none';
+    document.getElementById('bulkShowBtn').style.display = selectedCatIds.size ? 'inline-flex' : 'none';
+
+    const grid = document.getElementById('vcatGrid');
+    grid.innerHTML = list.map(c => `
+      <div class="vcat-card ${!c.home ? 'off' : ''} ${selectedCatIds.has(c.id) ? 'selected' : ''}" draggable="true" data-cid="${c.id}">
+        <div class="vcat-stage">
+          <span class="vcat-num">#${rawList.indexOf(c) + 1}</span>
+          <input type="checkbox" style="position:absolute;top:8px;inset-inline-end:8px;cursor:pointer" ${selectedCatIds.has(c.id)?'checked':''} onchange="toggleSelectCat('${c.id}')" />
+          ${IMG[c.img] || IMG.pen_plastic}
+          <button class="vcat-cover-btn" onclick="event.stopPropagation();cycleCatCover('${c.id}')">${t('cover_btn')}</button>
+        </div>
+        <div class="vcat-body">
+          <div>
+            <div style="font-size:12.5px;font-weight:700">${c.name}</div>
+            <div style="font-size:10.5px;color:var(--muted-fg)">${c.count} items${!parent && c.children ? ` · ${c.children.length} sub` : ''}</div>
+          </div>
+          <div class="vcat-actions">
+            <label style="font-size:10.5px;font-weight:600;display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+              <input type="checkbox" ${c.home ? 'checked' : ''} onchange="toggleCatHome('${c.id}',this.checked)" /> ${t('visible_label')}
+            </label>
+            ${!parent && c.children?.length > 0
+              ? `<button class="sub-btn" onclick="event.stopPropagation();drillParentId='${c.id}';selectedCatIds.clear();renderVisualCats()">${t('sub_btn')} (${c.children.length}) →</button>`
+              : `<span style="font-size:10px;color:var(--muted-fg)">${t('drag_hint')}</span>`}
+          </div>
+        </div>
+      </div>`).join('');
+
+    grid.querySelectorAll('.vcat-card').forEach(el => {
+      el.addEventListener('dragstart', () => { dragCatIdx = rawList.findIndex(x => x.id === el.dataset.cid); });
+      el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drag-over'); });
+      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+      el.addEventListener('drop', (e) => {
+        e.preventDefault(); el.classList.remove('drag-over');
+        const target = rawList.findIndex(x => x.id === el.dataset.cid);
+        if (dragCatIdx === null || dragCatIdx === target) return;
+        const [m] = rawList.splice(dragCatIdx, 1); rawList.splice(target, 0, m);
+        dragCatIdx = null; renderVisualCats(); renderAll();
+      });
+    });
+  }
+  function toggleCatHome(cid, val) { const list = drillParentId ? findCat(drillParentId).children : catData; const item = list.find(x => x.id === cid); if (item) { item.home = val; renderVisualCats(); renderAll(); } }
+  function toggleSelectCat(cid) { if (selectedCatIds.has(cid)) selectedCatIds.delete(cid); else selectedCatIds.add(cid); renderVisualCats(); }
+  function bulkToggleCats(val) { const list = drillParentId ? findCat(drillParentId).children : catData; list.forEach(c => { if (selectedCatIds.has(c.id)) c.home = val; }); selectedCatIds.clear(); renderVisualCats(); renderAll(); showToast('Bulk visibility updated'); }
+  function cycleCatCover(cid) { const list = drillParentId ? findCat(drillParentId).children : catData; const item = list.find(x => x.id === cid); if (!item) return; item.img = IMG_KEYS[(IMG_KEYS.indexOf(item.img) + 1) % IMG_KEYS.length]; renderVisualCats(); renderAll(); showToast(`Updated cover image for "${item.name}"`); }
+
+  function switchPage(key) { currentPageKey = key; historyStack = []; redoStack = []; updateHistoryBtns(); renderAll(); }
+  function toggleOutline() { document.getElementById('outlineRail').classList.toggle('collapsed'); }
+  function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2400); }
+  function renderAll() { renderCanvas(); renderOutline(); updateAuditBadge(); }
+
+  document.querySelectorAll('#moduleSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#moduleSeg button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+    const isHome = b.dataset.mod === 'home';
+    document.getElementById('homeWorkspace').style.display = isHome ? 'flex' : 'none';
+    document.getElementById('catVisualStage').classList.toggle('active', !isHome);
+  }));
+  document.querySelectorAll('#themePresetSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#themePresetSeg button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+    document.documentElement.classList.remove('theme-commerce', 'theme-minimal');
+    if (b.dataset.tp !== 'default') document.documentElement.classList.add('theme-' + b.dataset.tp);
+  }));
+  document.querySelectorAll('#viewSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#viewSeg button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+    const st = document.getElementById('homeStage'); st.classList.remove('tablet', 'mobile');
+    if (b.dataset.v !== 'desktop') st.classList.add(b.dataset.v);
+  }));
+  document.querySelectorAll('#darkSeg button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('#darkSeg button').forEach(x => x.classList.remove('active')); b.classList.add('active');
+    document.documentElement.classList.toggle('dark', b.dataset.d === 'dark');
+  }));
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest('[contenteditable],input,textarea')) { e.preventDefault(); undo(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y' && !e.target.closest('[contenteditable],input,textarea')) { e.preventDefault(); redo(); }
+    if (e.key === 'Escape') { closeCmdPalette(); closeLib(); closeAuditModal(); closeRevisionModal(); closeDrawer(); closeCtxMenu(); }
+  });
+
+  setLang('en');
+</script>
+</body>
+</html>

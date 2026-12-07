@@ -1,0 +1,10 @@
+{% set inEditor = is_editor|default(false) %}
+<div
+    data-pb-block-id="{{ block.id }}"
+    data-pb-block-type="{{ block.type }}"
+    class="pb-core-spacer pb-spacer-{{ data.size|default('md') }} {{ inEditor ? 'pb-spacer-editor' : '' }}"
+    {% if not inEditor %}aria-hidden="true"{% endif %}
+>
+    {% if data.divider|default(false) %}<hr class="pb-core-spacer-line">{% endif %}
+    {% if inEditor %}<span class="pb-spacer-label">Spacer · {{ data.size|default('md')|upper }}</span>{% endif %}
+</div>

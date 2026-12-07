@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 'Save Draft'
+    publish: Publish
+    outline: Layers
+    settings: Settings
+    add_block: 'Add Block'
+    auditor: 'Page Auditor'
+    empty_canvas: 'No sections yet. Add your first block from the library.'
+    undo: Undo
+    unsaved: Unsaved
+    history: History
+    json: JSON
+    layer_tree: 'Layer Tree'
+    block_library: 'Block Library'
+    columns_slots: 'Columns / Slots'
+    visibility_schedule: 'Visibility, Schedule & Note'
+    restore: Restore
+    close: Close
+    hierarchy:
+        search: Search...
+        only_visible: 'Only visible'
+        show_selected: 'Show selected'
+        hide_selected: 'Hide selected'
+        change_cover: 'Change cover'
+    countdown:
+        days: Days
+        hours: Hours
+        minutes: Min
+        seconds: Sec
+    video:
+        play: 'Play video'
+    picker:
+        search: Search…
+        no_results: 'No matches found.'
+        remove: Remove
+    seo: SEO
+    seo_settings: 'Page SEO & Social Sharing'
+    seo_title: 'Meta Title'
+    seo_title_placeholder: 'Custom page <title> & og:title'
+    seo_description: 'Meta Description'
+    seo_description_placeholder: 'Concise summary for search engines and social previews (120–160 chars)'
+    seo_og_image: 'Social Share Image (og:image)'
+    seo_noindex: 'Hide from search engines (noindex, nofollow)'
+    schedule: Schedule
+    scheduled_publish: 'Scheduled Publish'
+    publish_at: 'Publish at'
+    schedule_btn: 'Schedule Publish'
+    cancel_schedule: 'Cancel Schedule'
+    schedule_hint: 'Freezes the current draft and automatically serves it at the selected time.'
+    preview_link: 'Preview Link'
+    preview_link_ready: 'Shareable Draft Preview Link'
+    copy_url: 'Copy URL'
+    copied: Copied!
+    open_preview: 'Open Preview'
+    copy_page: Copy
+    copy_page_title: 'Copy Page to Another Code / Locale / Theme'
+    target_code: 'Target Page Code'
+    target_locale: 'Target Locale'
+    target_theme: 'Target Theme'
+    copy_page_btn: 'Create Page Copy'
+    saved_sections: 'Saved Sections'
+    save_as_section: 'Save as Reusable Section'
+    save_section_prompt: 'Section name:'
+    delete_section: 'Delete saved section'
+    pick_image: 'Pick Image'
+    compare: Compare
+    diff_title: 'Changes since v%version%'
+    diff_none: 'No differences from current draft.'
+    diff_added: Added
+    diff_removed: Removed
+    diff_changed: Changed
+    diff_moved: Moved
+    audience_role: 'Audience / Role'
+    utm_targeting: 'UTM / Query Condition'
+    form:
+        routes_hint: 'Mount @LiveUXPageBuilderBundle/config/routes_public.php to enable live submissions.'
+        submit_error: 'Could not submit the form. Please try again.'
+    ab:
+        empty_variant: 'Drop or add blocks for this variant'
+    logo_cloud:
+        partner_link: 'Partner logo'
+    groups:
+        hero_banners: 'Hero & Banners'
+        layout: Layout
+        conversion: Conversion
+        content: Content
+        trust_social_proof: 'Trust & Social Proof'
+        interactive: Interactive
+    blocks:
+        core_announcement: 'Announcement Bar'
+        core_hero_slider: 'Hero Slider'
+        core_image_banner: 'Image Banner'
+        core_columns: 'Columns Container (Slots)'
+        core_spacer: 'Spacer / Divider'
+        core_cta: 'Call to Action Strip'
+        core_countdown: 'Countdown Timer'
+        core_rich_text: 'Rich Text / SEO Block'
+        core_faq: 'FAQ Accordion'
+        core_video: 'Video Embed'
+        core_raw_html: 'Custom HTML / Safe Embed'
+        core_feature_grid: 'Feature / Trust Grid'
+        core_testimonials: Testimonials
+        core_logo_cloud: 'Logo Cloud'
+        core_form: 'Contact / Custom Form'
+        core_ab_test: 'A/B Test Experiment'
+        core_navigation: 'Navigation Menu'
+    page: Page
+    unsaved_hint: 'You have unsaved changes'
+    issue: issue
+    issues: issues
+    undo_hint: 'Undo last change (Ctrl+Z)'
+    viewport: Viewport
+    desktop: Desktop
+    tablet: Tablet
+    mobile: Mobile
+    save_draft_hint: 'Save Draft (Ctrl+S)'
+    no_revisions: 'No published revisions yet. Click Publish to create your first snapshot.'
+    json_io: 'JSON Export / Import'
+    import_json: 'Import JSON'
+    auto_fix: Auto-Fix
+    move_up: 'Move Up'
+    move_down: 'Move Down'
+    duplicate: Duplicate
+    toggle_visibility: 'Toggle Visibility'
+    toggle_lock: 'Lock / Unlock'
+    delete: Delete
+    show_on_desktop: 'Show on Desktop'
+    show_on_mobile: 'Show on Mobile'
+    schedule_start: 'Schedule Start (YYYY-MM-DD)'
+    schedule_end: 'Schedule End (YYYY-MM-DD)'
+    editorial_note: 'Editorial Note'
+    editorial_note_placeholder: 'Internal team note...'
+    confirm_unsaved: 'You have unsaved changes. Leave this page anyway?'
+    prompt_image_url: 'Image URL or path:'
+    prompt_cover_url: 'Cover image URL or path:'
+    flash:
+        undone: 'Undid last change.'
+        block_added: 'Added "%label%" block.'
+        slot_block_added: 'Added "%label%" to %slot%.'
+        block_duplicated: 'Block duplicated.'
+        item_added: 'Added item.'
+        json_imported: 'Imported %count% blocks from JSON.'
+        autofix_applied: 'Applied automatic audit fix.'
+        draft_saved: 'Draft saved (v%version%).'
+        published: 'Page published as v%version%!'
+        revision_restored: 'Restored revision to draft (v%version%).'
+    nav:
+        source_label: 'PageBuilder Pages'
+        menu: Menu
+        select_menu: '— Select menu —'
+        heading: 'Heading (optional)'
+        layout: Layout
+        layout_horizontal: 'Horizontal Bar'
+        layout_vertical: 'Vertical List'
+        layout_pills: Pills
+        layout_footer_columns: 'Footer Columns'
+        max_depth: 'Max Depth'
+        show_badges: 'Show Item Badges'
+        empty_items: 'Menu "%code%" has no visible items.'
+        select_hint: 'Select a MenuBuilder menu from the block settings panel.'
+        audit_not_selected: 'Navigation Menu block has no menu selected.'
+        audit_not_allowed: 'Menu "%code%" is not in liveux_page_builder.menu_builder.allowed_menus.'
+        audit_missing: 'Referenced MenuBuilder menu "%code%" does not exist.'
+        audit_empty: 'Referenced MenuBuilder menu "%code%" has no items.'
+        edit_inline: 'Edit Menu Here'
+        open_fullscreen: 'Open Full Screen'
+        quick_create_title: 'Create New Menu'
+        quick_create_placeholder: 'e.g. Footer Links'
+        create_and_edit: 'Create & Edit'
+        modal_title: 'Menu Editor'
+        flash_created: 'Menu "%name%" created. Add your links below.'
+        flash_saved: 'Menu "%code%" saved and canvas updated.'
+        create_error: 'Could not create menu. Please try again.'
+    block_descriptions:
+        core_announcement: 'Slim top campaign or notice strip with optional link.'
+        core_hero_slider: 'Responsive full-width slider with mobile image and LCP optimization.'
+        core_image_banner: 'Single clickable responsive banner with optional mobile image and automatic LCP prioritization.'
+        core_columns: 'Responsive 2-column or 3-column container supporting nested slot blocks (max depth 2).'
+        core_navigation: 'Renders a LiveUX MenuBuilder menu (horizontal bar, vertical list, pills, or footer columns).'
+        core_spacer: 'Vertical breathing room between sections with an optional divider line.'
+        core_cta: 'Action banner with heading, subtitle, and primary button.'
+        core_countdown: 'Live ticking campaign countdown that automatically hides (or shows a message) when the deadline passes.'
+        core_rich_text: 'Sanitized editorial or SEO text block.'
+        core_faq: 'Zero-JS accessible question & answer accordion with optional schema.org FAQPage structured data.'
+        core_video: 'YouTube, Vimeo or self-hosted MP4/WebM video with a click-to-load facade (no player scripts or cookies until play).'
+        core_raw_html: 'Permission-guarded HTML or allowlisted embed block (sandboxed in editor).'
+        core_feature_grid: 'Icon + title + text grid for benefits, services, or a trust strip (free shipping, secure payment, easy returns).'
+        core_testimonials: 'Customer quote cards with star rating, avatar, name, and role.'
+        core_logo_cloud: 'Partner, client, or press logos with optional links and grayscale-to-color hover.'
+        core_form: 'Configurable form block (dispatches PageFormSubmittedEvent; CSRF & honeypot protected).'
+        core_ab_test: 'Splits storefront visitors across sticky Variant A and Variant B slots with click attribution.'

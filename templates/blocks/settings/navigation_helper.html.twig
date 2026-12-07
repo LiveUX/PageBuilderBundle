@@ -1,0 +1,62 @@
+{% if this.menuBuilderAvailable and this.canEditMenus %}
+    {% set currentMenuCode = block.data.menuCode|default('') %}
+    {% set externalUrl = currentMenuCode ? this.menuEditorUrl(currentMenuCode) : null %}
+
+    <div class="pb-nav-helper">
+        {% if currentMenuCode %}
+            <div class="pb-nav-helper-actions">
+                <button
+                    type="button"
+                    class="pb-btn pb-btn-primary pb-nav-helper-edit"
+                    data-action="live#action"
+                    data-live-action-param="openMenuEditor"
+                    data-live-code-param="{{ currentMenuCode }}"
+                >
+                    ✎ {{ pb_trans('page_builder.nav.edit_inline', 'Edit Menu Here') }}
+                </button>
+                {% if externalUrl %}
+                    <a
+                        href="{{ externalUrl }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="pb-btn pb-studio-link-btn"
+                        title="{{ pb_trans('page_builder.nav.open_fullscreen', 'Open Full Screen') }}"
+                        aria-label="{{ pb_trans('page_builder.nav.open_fullscreen', 'Open Full Screen') }}"
+                    >
+                        ↗
+                    </a>
+                {% endif %}
+            </div>
+        {% endif %}
+
+        {% if this.canCreateMenus %}
+            <details class="pb-nav-create-box" {% if not currentMenuCode %}open{% endif %}>
+                <summary class="pb-nav-create-summary">
+                    ＋ {{ pb_trans('page_builder.nav.quick_create_title', 'Create New Menu') }}
+                </summary>
+                <div class="pb-nav-create-body">
+                    <input
+                        id="pb-new-menu-name-{{ block.id }}"
+                        type="text"
+                        class="pb-input"
+                        maxlength="80"
+                        placeholder="{{ pb_trans('page_builder.nav.quick_create_placeholder', 'e.g. Footer Links') }}"
+                        aria-label="{{ pb_trans('page_builder.nav.quick_create_title', 'Create New Menu') }}"
+                        data-block-id="{{ block.id }}"
+                        data-input-id="pb-new-menu-name-{{ block.id }}"
+                        data-action="keydown.enter->liveux--page-builder--canvas#onCreateMenu"
+                    />
+                    <button
+                        type="button"
+                        class="pb-btn pb-btn-primary"
+                        data-block-id="{{ block.id }}"
+                        data-input-id="pb-new-menu-name-{{ block.id }}"
+                        data-action="click->liveux--page-builder--canvas#onCreateMenu"
+                    >
+                        ＋ {{ pb_trans('page_builder.nav.create_and_edit', 'Create & Edit') }}
+                    </button>
+                </div>
+            </details>
+        {% endif %}
+    </div>
+{% endif %}

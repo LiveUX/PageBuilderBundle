@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 'Entwurf speichern'
+    publish: Veröffentlichen
+    outline: Ebenen
+    settings: Einstellungen
+    add_block: 'Block hinzufügen'
+    auditor: Seiten-Prüfer
+    empty_canvas: 'Noch keine Abschnitte. Fügen Sie Ihren ersten Block aus der Bibliothek hinzu.'
+    undo: Rückgängig
+    unsaved: Ungespeichert
+    history: Verlauf
+    json: JSON
+    layer_tree: Ebenenbaum
+    block_library: Blockbibliothek
+    columns_slots: 'Spalten / Slots'
+    visibility_schedule: 'Sichtbarkeit, Zeitplan & Notiz'
+    restore: Wiederherstellen
+    close: Schließen
+    hierarchy:
+        search: Suchen...
+        only_visible: 'Nur sichtbare'
+        show_selected: 'Ausgewählte anzeigen'
+        hide_selected: 'Ausgewählte ausblenden'
+        change_cover: 'Cover ändern'
+    countdown:
+        days: Tage
+        hours: Std.
+        minutes: Min.
+        seconds: Sek.
+    video:
+        play: 'Video abspielen'
+    picker:
+        search: Suchen…
+        no_results: 'Keine Treffer.'
+        remove: Entfernen
+    seo: SEO
+    seo_settings: 'Seiten-SEO & Social Sharing'
+    seo_title: Meta-Titel
+    seo_title_placeholder: 'Benutzerdefinierter <title> & og:title'
+    seo_description: Meta-Beschreibung
+    seo_description_placeholder: 'Kurze Zusammenfassung für Suchmaschinen (120–160 Zeichen)'
+    seo_og_image: 'Social-Share-Bild (og:image)'
+    seo_noindex: 'Vor Suchmaschinen verbergen (noindex, nofollow)'
+    schedule: Planen
+    scheduled_publish: 'Geplante Veröffentlichung'
+    publish_at: 'Veröffentlichen am'
+    schedule_btn: 'Veröffentlichung planen'
+    cancel_schedule: 'Zeitplan abbrechen'
+    schedule_hint: 'Friert den aktuellen Entwurf ein und veröffentlicht ihn automatisch zur gewählten Zeit.'
+    preview_link: Vorschaulink
+    preview_link_ready: 'Teilbarer Entwurfs-Vorschaulink'
+    copy_url: 'URL kopieren'
+    copied: Kopiert!
+    open_preview: 'Vorschau öffnen'
+    copy_page: Kopieren
+    copy_page_title: 'Seite in anderen Code / Sprache / Theme kopieren'
+    target_code: Ziel-Seitencode
+    target_locale: Ziel-Sprache
+    target_theme: Ziel-Theme
+    copy_page_btn: 'Seitenkopie erstellen'
+    saved_sections: 'Gespeicherte Abschnitte'
+    save_as_section: 'Als wiederverwendbaren Abschnitt speichern'
+    save_section_prompt: 'Abschnittsname:'
+    delete_section: 'Gespeicherten Abschnitt löschen'
+    pick_image: 'Bild auswählen'
+    compare: Vergleichen
+    diff_title: 'Änderungen seit v%version%'
+    diff_none: 'Keine Unterschiede zum aktuellen Entwurf.'
+    diff_added: Hinzugefügt
+    diff_removed: Entfernt
+    diff_changed: Geändert
+    diff_moved: Verschoben
+    audience_role: 'Zielgruppe / Rolle'
+    utm_targeting: 'UTM / Query-Bedingung'
+    form:
+        routes_hint: 'Binden Sie @LiveUXPageBuilderBundle/config/routes_public.php ein, um Live-Einsendungen zu aktivieren.'
+        submit_error: 'Formular konnte nicht gesendet werden. Bitte erneut versuchen.'
+    ab:
+        empty_variant: 'Blöcke für diese Variante hinzufügen'
+    groups:
+        hero_banners: 'Hero & Banner'
+        layout: Layout
+        conversion: Konversion
+        content: Inhalt
+        trust_social_proof: 'Vertrauen & Bewertungen'
+        interactive: Interaktiv
+    blocks:
+        core_announcement: Ankündigungsleiste
+        core_hero_slider: Hero-Slider
+        core_image_banner: Bildbanner
+        core_columns: 'Spalten-Container (Slots)'
+        core_spacer: 'Abstand / Trennlinie'
+        core_cta: Call-to-Action-Leiste
+        core_countdown: Countdown-Timer
+        core_rich_text: 'Rich-Text / SEO-Block'
+        core_faq: FAQ-Akkordeon
+        core_video: Video-Einbettung
+        core_raw_html: 'Benutzerdefiniertes HTML'
+        core_feature_grid: 'Feature- / Vertrauensraster'
+        core_testimonials: Kundenstimmen
+        core_logo_cloud: Logo-Leiste
+        core_form: 'Kontakt- / Formularblock'
+        core_ab_test: A/B-Test-Experiment
+        core_navigation: Navigationsmenü
+    page: Seite
+    unsaved_hint: 'Sie haben ungespeicherte Änderungen'
+    issue: Hinweis
+    issues: Hinweise
+    undo_hint: 'Letzte Änderung rückgängig machen (Strg+Z)'
+    viewport: Ansicht
+    desktop: Desktop
+    tablet: Tablet
+    mobile: Mobil
+    save_draft_hint: 'Entwurf speichern (Strg+S)'
+    no_revisions: 'Noch keine veröffentlichten Revisionen. Klicken Sie auf Veröffentlichen, um den ersten Stand zu sichern.'
+    json_io: 'JSON Export / Import'
+    import_json: 'JSON importieren'
+    auto_fix: 'Automatisch beheben'
+    move_up: 'Nach oben'
+    move_down: 'Nach unten'
+    duplicate: Duplizieren
+    toggle_visibility: 'Sichtbarkeit umschalten'
+    toggle_lock: 'Sperren / Entsperren'
+    delete: Löschen
+    show_on_desktop: 'Auf Desktop anzeigen'
+    show_on_mobile: 'Auf Mobilgeräten anzeigen'
+    schedule_start: 'Startdatum (JJJJ-MM-TT)'
+    schedule_end: 'Enddatum (JJJJ-MM-TT)'
+    editorial_note: 'Redaktionelle Notiz'
+    editorial_note_placeholder: 'Interne Teamnotiz...'
+    flash:
+        undone: 'Letzte Änderung rückgängig gemacht.'
+        block_added: 'Block „%label%“ hinzugefügt.'
+        slot_block_added: '„%label%“ zu %slot% hinzugefügt.'
+        block_duplicated: 'Block dupliziert.'
+        item_added: 'Element hinzugefügt.'
+        json_imported: '%count% Blöcke aus JSON importiert.'
+        autofix_applied: 'Automatische Korrektur angewendet.'
+        draft_saved: 'Entwurf gespeichert (v%version%).'
+        published: 'Seite als v%version% veröffentlicht!'
+        revision_restored: 'Revision im Entwurf wiederhergestellt (v%version%).'
+    nav:
+        edit_inline: 'Menü hier bearbeiten'
+        open_fullscreen: 'Im Vollbild öffnen'
+        quick_create_title: 'Neues Menü erstellen'
+        quick_create_placeholder: 'z. B. Footer-Links'
+        create_and_edit: 'Erstellen & bearbeiten'
+        modal_title: Menü-Editor
+        flash_created: 'Menü „%name%“ erstellt. Fügen Sie unten Links hinzu.'
+        flash_saved: 'Menü „%code%“ gespeichert und Arbeitsfläche aktualisiert.'
+        source_label: PageBuilder-Seiten
+        menu: Menü
+        select_menu: '— Menü auswählen —'
+        heading: 'Überschrift (optional)'
+        layout: Layout
+        layout_horizontal: 'Horizontale Leiste'
+        layout_vertical: 'Vertikale Liste'
+        layout_pills: Pill-Buttons
+        layout_footer_columns: Footer-Spalten
+        max_depth: 'Maximale Tiefe'
+        show_badges: 'Element-Badges anzeigen'
+        empty_items: 'Menü „%code%“ enthält keine sichtbaren Einträge.'
+        select_hint: 'Wählen Sie ein MenuBuilder-Menü im Einstellungsbereich aus.'
+        audit_not_selected: 'Im Navigationsmenü-Block ist noch kein Menü ausgewählt.'
+        audit_not_allowed: 'Menü „%code%“ steht nicht in liveux_page_builder.menu_builder.allowed_menus.'
+        audit_missing: 'Das verknüpfte MenuBuilder-Menü „%code%“ existiert nicht.'
+        audit_empty: 'Das verknüpfte MenuBuilder-Menü „%code%“ enthält keine Einträge.'
+        create_error: 'Menü konnte nicht erstellt werden. Bitte erneut versuchen.'
+    block_descriptions:
+        core_announcement: 'Schmale obere Kampagnen- oder Hinweiszeile mit optionalem Link.'
+        core_hero_slider: 'Responsiver Full-Width-Slider mit mobilem Bild und LCP-Optimierung.'
+        core_image_banner: 'Klickbares responsives Banner mit optionalem Mobilbild und automatischer LCP-Priorisierung.'
+        core_columns: 'Responsiver 2- oder 3-Spalten-Container für verschachtelte Slot-Blöcke (max. Tiefe 2).'
+        core_navigation: 'Stellt ein LiveUX MenuBuilder-Menü als horizontale Leiste, Liste, Pills oder Footer-Spalten dar.'
+        core_spacer: 'Vertikaler Abstand zwischen Bereichen mit optionaler Trennlinie.'
+        core_cta: 'Aktionsbanner mit Überschrift, Untertitel und primärem Button.'
+        core_countdown: 'Live-Kampagnen-Countdown, der bei Ablauf automatisch ausblendet oder eine Meldung anzeigt.'
+        core_rich_text: 'Bereinigter redaktioneller oder SEO-Textblock.'
+        core_faq: 'Barrierefreies Frage-Antwort-Akkordeon ohne JS mit optionalen schema.org-FAQPage-Daten.'
+        core_video: 'YouTube-, Vimeo- oder MP4/WebM-Video mit Click-to-Load-Fassade (keine Skripte/Cookies vor dem Abspielen).'
+        core_raw_html: 'Berechtigungsgeschütztes HTML oder freigegebener Embed-Block (im Editor isoliert).'
+        core_feature_grid: 'Icon + Titel + Text-Raster für Vorteile, Services oder Vertrauensleiste.'
+        core_testimonials: 'Kundenbewertungen mit Sternebewertung, Avatar, Name und Rolle.'
+        core_logo_cloud: 'Partner-, Kunden- oder Presselogos mit optionalen Links und Graustufen-Hover.'
+        core_form: 'Konfigurierbares Formular (löst PageFormSubmittedEvent aus; CSRF- & Honeypot-geschützt).'
+        core_ab_test: 'Verteilt Besucher konsistent auf Variante-A- und Variante-B-Slots mit Klick-Attribution.'
+    confirm_unsaved: 'Sie haben ungespeicherte Änderungen. Diese Seite trotzdem verlassen?'
+    prompt_image_url: 'Bild-URL oder Pfad:'
+    prompt_cover_url: 'Titelbild-URL oder Pfad:'
+    logo_cloud:
+        partner_link: Partnerlogo

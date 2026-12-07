@@ -1,0 +1,10 @@
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-raw-html">
+    {% if is_editor|default(false) %}
+        <div class="pb-raw-sandbox">
+            <strong>&lt;/&gt; {{ data.title|default('Custom HTML') }} ({{ data.mode|default('sanitized') }})</strong>
+            <pre>{{ data.code|default('') }}</pre>
+        </div>
+    {% else %}
+        {{ data.safeHtml|default('')|raw }}
+    {% endif %}
+</section>

@@ -1,0 +1,14 @@
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-announcement">
+    {% if data.url %}
+        <a
+            href="{{ is_editor|default(false) ? '#' : data.url }}"
+            class="pb-core-announcement-link"
+            {% if is_editor|default(false) %}data-pb-editor-inert="1"{% endif %}
+        >{{ data.title }}</a>
+    {% else %}
+        <span>{{ data.title }}</span>
+    {% endif %}
+    {% if data.dismissible|default(false) and not is_editor|default(false) %}
+        <button type="button" class="pb-ann-close" aria-label="Dismiss announcement" data-pb-dismiss="1">✕</button>
+    {% endif %}
+</section>

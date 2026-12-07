@@ -1,0 +1,12 @@
+{% extends '@LiveUXPageBuilder/studio/layout.html.twig' %}
+
+{% block title %}Edit "{{ page_key.code }}" — LiveUX PageBuilder Studio{% endblock %}
+
+{% block content %}
+    <twig:LiveUX:PageBuilder:Editor
+        :page="page_key.code"
+        :locale="page_key.locale"
+        :theme="page_key.theme"
+        :channel="page_key.channel"
+    />
+{% endblock %}

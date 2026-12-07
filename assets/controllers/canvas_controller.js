@@ -1,0 +1,486 @@
+import { Controller } from '@hotwired/stimulus';
+import { getComponent } from '@symfony/ux-live-component';
+
+export default class extends Controller {
+    static targets = ['canvas', 'block'];
+
+    connect() {
+        this.draggedBlockId = null;
+        this._pendingAction = Promise.resolve();
+        this._beforeUnloadHandler = (event) => {
+            if (this.element.dataset.hasUnsaved === '1') {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        };
+        this._turboBeforeVisitHandler = (event) => {
+            const msg = this.element.dataset.confirmUnsaved || 'You have unsaved changes. Leave this page anyway?';
+            if (this.element.dataset.hasUnsaved === '1' && !window.confirm(msg)) {
+                event.preventDefault();
+            }
+        };
+        this._keyHandler = (event) => this.onKeydown(event);
+        window.addEventListener('beforeunload', this._beforeUnloadHandler);
+        document.addEventListener('turbo:before-visit', this._turboBeforeVisitHandler);
+        window.addEventListener('keydown', this._keyHandler);
+    }
+
+    disconnect() {
+        if (this._beforeUnloadHandler) {
+            window.removeEventListener('beforeunload', this._beforeUnloadHandler);
+        }
+        if (this._turboBeforeVisitHandler) {
+            document.removeEventListener('turbo:before-visit', this._turboBeforeVisitHandler);
+        }
+        if (this._keyHandler) {
+            window.removeEventListener('keydown', this._keyHandler);
+        }
+        if (this._copyTimer) {
+            window.clearTimeout(this._copyTimer);
+            this._copyTimer = null;
+        }
+        if (this._copyBtn) {
+            this._copyBtn.textContent = this._copyBtn.dataset.originalLabel || '';
+            this._copyBtn = null;
+        }
+    }
+
+    _callAction(name, params = {}) {
+        const run = async () => {
+            try {
+                const component = await getComponent(this.element);
+                await component.action(name, params);
+            } catch (_) {
+                // LiveComponent displays server-side error/permission state
+            }
+        };
+
+        this._pendingAction = (this._pendingAction || Promise.resolve()).then(run, run);
+
+        return this._pendingAction;
+    }
+
+    /**
+     * Ctrl/Cmd+S = Save Draft (commits the focused field first), Ctrl/Cmd+Z = Undo, Esc = close settings drawer.
+     */
+    async onKeydown(event) {
+        const key = (event.key || '').toLowerCase();
+        const mod = event.ctrlKey || event.metaKey;
+        const target = event.target;
+        const isTyping = target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
+        const modalBackdrop = this.element.querySelector('.pb-menu-modal-backdrop');
+
+        if (modalBackdrop) {
+            if (key === 'escape') {
+                event.preventDefault();
+                await this._callAction('closeMenuEditor');
+                return;
+            }
+            if (key === 'tab') {
+                const focusables = Array.from(modalBackdrop.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+                    .filter((el) => el.offsetParent !== null);
+                if (focusables.length > 0) {
+                    const first = focusables[0];
+                    const last = focusables[focusables.length - 1];
+                    if (event.shiftKey && (document.activeElement === first || !modalBackdrop.contains(document.activeElement))) {
+                        event.preventDefault();
+                        last.focus();
+                    } else if (!event.shiftKey && (document.activeElement === last || !modalBackdrop.contains(document.activeElement))) {
+                        event.preventDefault();
+                        first.focus();
+                    }
+                }
+            }
+            return;
+        }
+
+        if (mod && key === 's') {
+            event.preventDefault();
+            if (isTyping && document.activeElement instanceof HTMLElement) {
+                document.activeElement.blur();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+            await this._callAction('saveDraft');
+            return;
+        }
+
+        if (mod && key === 'z' && !event.shiftKey && !isTyping) {
+            event.preventDefault();
+            await this._callAction('undo');
+            return;
+        }
+
+        if (key === 'escape' && !isTyping && this.element.querySelector('.pb-drawer-panel')) {
+            await this._callAction('selectBlock', { blockId: '' });
+        }
+    }
+
+    onDragStart(event) {
+        if (event.target instanceof Element && event.target.closest('input, textarea, select, button, a')) {
+            event.preventDefault();
+            return;
+        }
+        const el = event.currentTarget;
+        this.draggedBlockId = el.dataset.blockId;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', this.draggedBlockId || '');
+        el.classList.add('pb-dragging');
+    }
+
+    onDragOver(event) {
+        event.preventDefault();
+        event.currentTarget.classList.add('pb-drag-over');
+    }
+
+    onDragLeave(event) {
+        event.currentTarget.classList.remove('pb-drag-over');
+    }
+
+    async onDrop(event) {
+        event.preventDefault();
+        const target = event.currentTarget;
+        target.classList.remove('pb-drag-over');
+        const targetId = target.dataset.blockId;
+
+        if (!this.draggedBlockId || !targetId || this.draggedBlockId === targetId) {
+            return;
+        }
+
+        const ids = this.blockTargets.map((b) => b.dataset.blockId);
+        const fromIdx = ids.indexOf(this.draggedBlockId);
+        const toIdx = ids.indexOf(targetId);
+        if (fromIdx < 0 || toIdx < 0) {
+            return;
+        }
+
+        const [moved] = ids.splice(fromIdx, 1);
+        ids.splice(toIdx, 0, moved);
+
+        await this._callAction('reorderBlocks', { orderedIds: ids });
+    }
+
+    onDragEnd(event) {
+        event.currentTarget.classList.remove('pb-dragging');
+        this.draggedBlockId = null;
+    }
+
+    async onFieldChange(event) {
+        const input = event.currentTarget;
+        const blockId = input.dataset.blockId;
+        const field = input.dataset.fieldName;
+        const type = input.dataset.fieldType || 'text';
+        if (!blockId || !field) {
+            return;
+        }
+
+        const value = input.type === 'checkbox'
+            ? (input.checked ? '1' : '0')
+            : String(input.value ?? '');
+
+        await this._callAction('updateField', {
+            blockId,
+            field,
+            value,
+            type,
+        });
+    }
+
+    async onRepeaterFieldChange(event) {
+        const input = event.currentTarget;
+        const blockId = input.dataset.blockId;
+        const field = input.dataset.fieldName;
+        const index = Number.parseInt(input.dataset.itemIndex ?? '', 10);
+        const subField = input.dataset.subField;
+        const type = input.dataset.fieldType || 'text';
+        if (!blockId || !field || Number.isNaN(index) || !subField) {
+            return;
+        }
+
+        const value = input.type === 'checkbox'
+            ? (input.checked ? '1' : '0')
+            : String(input.value ?? '');
+
+        await this._callAction('updateRepeaterItemField', {
+            blockId,
+            field,
+            index,
+            subField,
+            value,
+            type,
+        });
+    }
+
+    async onMetaChange(event) {
+        const input = event.currentTarget;
+        const blockId = input.dataset.blockId;
+        const section = input.dataset.metaSection;
+        const key = input.dataset.metaKey || '';
+        if (!blockId || !section) {
+            return;
+        }
+
+        const value = input.type === 'checkbox'
+            ? (input.checked ? '1' : '0')
+            : String(input.value ?? '');
+
+        await this._callAction('updateMeta', {
+            blockId,
+            section,
+            key,
+            value,
+        });
+    }
+
+    async onImportJson(event) {
+        const btn = event.currentTarget;
+        const targetId = btn.dataset.sourceId;
+        const textarea = targetId ? document.getElementById(targetId) : null;
+        if (!textarea) {
+            return;
+        }
+
+        await this._callAction('importJson', {
+            json: String(textarea.value ?? ''),
+        });
+    }
+
+    async onSlotAddBlock(event) {
+        const select = event.currentTarget;
+        const type = String(select.value ?? '').trim();
+        const parentBlockId = select.dataset.parentId;
+        const slotName = select.dataset.slotName;
+        if (!type || !parentBlockId || !slotName) {
+            return;
+        }
+
+        select.value = '';
+        await this._callAction('addBlockToSlot', {
+            parentBlockId,
+            slotName,
+            type,
+        });
+    }
+
+    stopPropagation(event) {
+        event.stopPropagation();
+    }
+
+    onScrollToBlock(event) {
+        const blockId = event.currentTarget.dataset.scrollBlockId;
+        if (!blockId) {
+            return;
+        }
+        const target = this.element.querySelector(`[data-block-id="${CSS.escape(blockId)}"], [data-pb-child-id="${CSS.escape(blockId)}"]`);
+        if (target) {
+            const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+        }
+    }
+
+    async onSelectBlock(event) {
+        if (event.target instanceof Element && event.target.closest('button, input, select, textarea, .pb-slot-child')) {
+            return;
+        }
+        if (event.target instanceof Element && event.target.closest('a')) {
+            event.preventDefault();
+        }
+        const blockId = event.currentTarget.dataset.blockId;
+        if (!blockId) {
+            return;
+        }
+
+        await this._callAction('selectBlock', { blockId });
+    }
+
+    async onPickMedia(event) {
+        event.preventDefault();
+        const btn = event.currentTarget;
+        const input = btn.closest('.pb-media-input-row')?.querySelector('input');
+        if (!input) {
+            return;
+        }
+
+        const applyPicked = (file) => {
+            const picked = Array.isArray(file) ? file[0] : file;
+            const path = picked?.url || picked?.relativePath || picked?.path || '';
+            if (!path) {
+                return;
+            }
+            input.value = path;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        const openFn = window.LiveUXFileManager?.open || window.LiveUXFileManager?.openPicker;
+        if (typeof openFn === 'function') {
+            let handledByCallback = false;
+            const profile = this.element.dataset.pickerProfile || undefined;
+            try {
+                const result = await openFn({
+                    mode: 'modal',
+                    multiple: false,
+                    ...(profile ? { profile } : {}),
+                    onSelect: (file) => {
+                        handledByCallback = true;
+                        applyPicked(file);
+                    },
+                });
+                if (!handledByCallback && result) {
+                    applyPicked(result);
+                }
+            } catch (_) {
+                // User cancelled modal
+            }
+            return;
+        }
+
+        const promptLabel = this.element.dataset.promptImage || 'Image URL or path:';
+        const url = window.prompt(promptLabel, input.value || '');
+        if (url !== null) {
+            input.value = url.trim();
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
+    async onSelectChild(event) {
+        if (event.target instanceof Element && event.target.closest('button, input, select, textarea')) {
+            return;
+        }
+        if (event.target instanceof Element && event.target.closest('a')) {
+            event.preventDefault();
+        }
+        event.stopPropagation();
+        const blockId = event.currentTarget.dataset.blockId;
+        if (!blockId) {
+            return;
+        }
+
+        await this._callAction('selectBlock', { blockId });
+    }
+
+    async onPageMetaChange(event) {
+        const input = event.currentTarget;
+        const key = input.dataset.pageMetaKey;
+        if (!key) {
+            return;
+        }
+
+        const value = input.type === 'checkbox'
+            ? (input.checked ? '1' : '0')
+            : String(input.value ?? '');
+
+        await this._callAction('updatePageMeta', { key, value });
+    }
+
+    async onSchedulePublish(event) {
+        const sourceId = event.currentTarget.dataset.sourceId;
+        const input = sourceId ? document.getElementById(sourceId) : null;
+        if (!input) {
+            return;
+        }
+
+        await this._callAction('schedulePublish', { publishAt: String(input.value ?? '') });
+    }
+
+    async onCopyPage(event) {
+        const btn = event.currentTarget;
+        const codeEl = btn.dataset.codeId ? document.getElementById(btn.dataset.codeId) : null;
+        const localeEl = btn.dataset.localeId ? document.getElementById(btn.dataset.localeId) : null;
+        const themeEl = btn.dataset.themeId ? document.getElementById(btn.dataset.themeId) : null;
+
+        await this._callAction('copyPage', {
+            targetCode: String(codeEl?.value ?? ''),
+            targetLocale: String(localeEl?.value ?? ''),
+            targetTheme: String(themeEl?.value ?? ''),
+        });
+    }
+
+    async onSaveSection(event) {
+        event.stopPropagation();
+        const btn = event.currentTarget;
+        const blockId = btn.dataset.blockId;
+        if (!blockId) {
+            return;
+        }
+        const promptLabel = btn.dataset.promptLabel || 'Section name:';
+        const defaultName = btn.dataset.defaultName || '';
+        const name = window.prompt(promptLabel, defaultName);
+        if (name === null) {
+            return;
+        }
+
+        await this._callAction('saveBlockAsSection', { blockId, name: name.trim() });
+    }
+
+    async onCopyText(event) {
+        const btn = event.currentTarget;
+        const sourceId = btn.dataset.copySource;
+        const input = sourceId ? document.getElementById(sourceId) : null;
+        if (!input) {
+            return;
+        }
+        const text = String(input.value ?? '');
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(text);
+            } else {
+                input.select();
+                document.execCommand('copy');
+            }
+            if (this._copyTimer) {
+                window.clearTimeout(this._copyTimer);
+                if (this._copyBtn && this._copyBtn !== btn) {
+                    this._copyBtn.textContent = this._copyBtn.dataset.originalLabel || '';
+                }
+            }
+            if (!btn.dataset.originalLabel) {
+                btn.dataset.originalLabel = btn.textContent || '';
+            }
+            btn.textContent = `✓ ${btn.dataset.copiedLabel || 'Copied!'}`;
+            this._copyBtn = btn;
+            this._copyTimer = window.setTimeout(() => {
+                btn.textContent = btn.dataset.originalLabel || '';
+                this._copyBtn = null;
+                this._copyTimer = null;
+            }, 1600);
+        } catch (_) {
+            input.select();
+        }
+    }
+
+    async onCreateMenu(event) {
+        event.preventDefault();
+        const el = event.currentTarget;
+        const blockId = el.dataset.blockId;
+        const inputId = el.dataset.inputId;
+        const input = inputId ? document.getElementById(inputId) : null;
+        const name = String(input?.value ?? '').trim();
+        if (!blockId || !name) {
+            input?.focus();
+            return;
+        }
+        if (this._creatingMenu) {
+            return;
+        }
+
+        this._creatingMenu = true;
+        if (el instanceof HTMLButtonElement) {
+            el.disabled = true;
+        }
+        try {
+            await this._callAction('createMenu', { blockId, name });
+        } finally {
+            this._creatingMenu = false;
+            if (el instanceof HTMLButtonElement) {
+                el.disabled = false;
+            }
+        }
+    }
+
+    async onMenuBuilderSaved(event) {
+        if (event.detail?.asDraft === true) {
+            return;
+        }
+        const code = String(event.detail?.code ?? '');
+        await this._callAction('onMenuSaved', { code });
+    }
+}

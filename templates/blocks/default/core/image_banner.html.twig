@@ -1,0 +1,23 @@
+{% set inEditor = is_editor|default(false) %}
+<figure data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-banner pb-ar-{{ data.aspectRatio|default('auto')|replace({'/': '-'}) }} {{ (data.rounded ?? true) ? 'pb-rounded' : '' }}">
+    {% if data.desktopUrl %}
+        {% set picture %}
+            <picture>
+                {% if data.mobileUrl %}<source media="(max-width: 640px)" srcset="{{ data.mobileUrl }}">{% endif %}
+                <img
+                    src="{{ data.desktopUrl }}"
+                    alt="{{ data.alt|default(data.caption|default('')) }}"
+                    {% if is_first|default(false) %}loading="eager" fetchpriority="high" decoding="sync"{% else %}loading="lazy" decoding="async"{% endif %}
+                >
+            </picture>
+        {% endset %}
+        {% if data.url %}
+            <a href="{{ inEditor ? '#' : data.url }}" class="pb-core-banner-link" {% if inEditor %}data-pb-editor-inert="1"{% endif %}>{{ picture }}</a>
+        {% else %}
+            {{ picture }}
+        {% endif %}
+    {% elseif inEditor %}
+        <div class="pb-empty">Choose a desktop image in the settings drawer.</div>
+    {% endif %}
+    {% if data.caption %}<figcaption>{{ data.caption }}</figcaption>{% endif %}
+</figure>

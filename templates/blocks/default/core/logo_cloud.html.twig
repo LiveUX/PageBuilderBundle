@@ -1,0 +1,16 @@
+{% set inEditor = is_editor|default(false) %}
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-logos {{ (data.grayscale ?? true) ? 'pb-logos-gray' : '' }}">
+    {% if data.title %}<p class="pb-core-logos-title">{{ data.title }}</p>{% endif %}
+    <div class="pb-core-logos-row">
+        {% for item in data.items|default([]) %}
+            {% set isLink = item.url and not inEditor %}
+            {% if isLink %}<a href="{{ item.url }}" class="pb-core-logo" rel="noopener noreferrer" {% if item.name %}title="{{ item.name }}"{% else %}aria-label="{{ pb_trans('page_builder.logo_cloud.partner_link', 'Partner logo') }}"{% endif %}>{% else %}<span class="pb-core-logo"{% if item.name %} title="{{ item.name }}"{% endif %}>{% endif %}
+                {% if item.imageUrl %}
+                    <img src="{{ item.imageUrl }}" alt="{{ item.name }}" width="140" height="40" loading="lazy" decoding="async">
+                {% else %}
+                    <span class="pb-core-logo-text">{{ item.name }}</span>
+                {% endif %}
+            {% if isLink %}</a>{% else %}</span>{% endif %}
+        {% endfor %}
+    </div>
+</section>

@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LiveUX\PageBuilderBundle\Auditor\Rule;
+
+use LiveUX\PageBuilderBundle\Attribute\AsPageAuditRule;
+use LiveUX\PageBuilderBundle\Contract\PageAuditRuleInterface;
+use LiveUX\PageBuilderBundle\Experiment\VariantAssigner;
+use LiveUX\PageBuilderBundle\Model\AuditIssue;
+use LiveUX\PageBuilderBundle\Model\BlockInstance;
+use LiveUX\PageBuilderBundle\Model\PageKey;
+
+#[AsPageAuditRule(priority: 30)]
+final class MediaAndCtaAuditRule implements PageAuditRuleInterface
+{
+    public const string CODE_MISSING_ALT = 'media.missing_alt';
+    public const string CODE_ORPHAN_CTA = 'cta.orphan_label';
+    public const string CODE_EMPTY_BLOCK = 'block.empty_content';
+    public const string CODE_DUPLICATE_AB_KEY = 'ab_test.duplicate_key';
+
+    public function audit(PageKey $pageKey, array $blocks): array
+    {
+        $issues = [];
+        $seenAbKeys = [];
+
+        foreach ($blocks as $block) {
+            $this->inspectBlock($block, $issues, $seenAbKeys);
+        }
+
+        return $issues;
+    }
+
+    /**
+     * @param list<AuditIssue>   $issues
+     * @param array<string, int> $seenAbKeys
+     */
+    private function inspectBlock(BlockInstance $block, array &$issues, array &$seenAbKeys, int $depth = 0): void
+    {
+        if ($depth > 6 || !$block->active) {
+            return;
+        }
+
+        match ($block->type) {
+            'core.hero_slider' => $this->auditHeroSlider($block, $issues),
+            'core.image_banner' => $this->auditImageBanner($block, $issues),
+            'core.cta' => $this->auditCta($block, $issues),
+            'core.logo_cloud' => $this->auditLogoCloud($block, $issues),
+            'core.ab_test' => $this->auditAbTest($block, $issues, $seenAbKeys),
+            default => null,
+        };
+
+        foreach ($block->slots as $children) {
+            foreach ($children as $child) {
+                $this->inspectBlock($child, $issues, $seenAbKeys, $depth + 1);
+            }
+        }
+    }
+
+    /**
+     * @param list<AuditIssue> $issues
+     */
+    private function auditHeroSlider(BlockInstance $block, array &$issues): void
+    {
+        $slides = is_array($block->data['slides'] ?? null) ? $block->data['slides'] : [];
+        if ($slides === []) {
+            $issues[] = new AuditIssue(
+                severity: AuditIssue::SEVERITY_INFO,
+                code: self::CODE_EMPTY_BLOCK,
+                message: 'Hero slider has no slides configured.',
+                blockId: $block->id,
+            );
+
+            return;
+        }
+
+        foreach ($slides as $idx => $slide) {
+            if (!is_array($slide)) {
+                continue;
+            }
+            $isActive = filter_var($slide['active'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true;
+            if (!$isActive) {
+                continue;
+            }
+            $hasImage = self::scalarString($slide['desktopImage'] ?? null) !== '';
+            $hasMobileImage = self::scalarString($slide['mobileImage'] ?? null) !== '';
+            $hasTitle = self::scalarString($slide['title'] ?? null) !== '';
+            $hasSubtitle = self::scalarString($slide['subtitle'] ?? null) !== '';
+            $ctaLabel = self::scalarString($slide['ctaLabel'] ?? null);
+            $ctaUrl = self::scalarString($slide['ctaUrl'] ?? null);
+            if (!$hasImage && !$hasMobileImage && !$hasTitle && !$hasSubtitle && $ctaLabel === '') {
+                $issues[] = new AuditIssue(
+                    severity: AuditIssue::SEVERITY_INFO,
+                    code: self::CODE_EMPTY_BLOCK,
+                    message: sprintf('Hero slide #%d is completely empty and has no image or text.', (int) $idx + 1),
+                    blockId: $block->id,
+                );
+                continue;
+            }
+
+            $hasAlt = self::scalarString($slide['alt'] ?? null) !== '' || $hasTitle;
+            if (($hasImage || $hasMobileImage) && !$hasAlt) {
+                $issues[] = new AuditIssue(
+                    severity: AuditIssue::SEVERITY_WARNING,
+                    code: self::CODE_MISSING_ALT,
+                    message: sprintf('Hero slide #%d has an image without alt text or title fallback.', (int) $idx + 1),
+                    blockId: $block->id,
+                );
+            }
+
+            if ($ctaLabel !== '' && $ctaUrl === '') {
+                $issues[] = new AuditIssue(
+                    severity: AuditIssue::SEVERITY_WARNING,
+                    code: self::CODE_ORPHAN_CTA,
+                    message: sprintf('Hero slide #%d defines CTA label "%s" without a link URL.', (int) $idx + 1, $ctaLabel),
+                    blockId: $block->id,
+                );
+            }
+        }
+    }
+
+    /**
+     * @param list<AuditIssue> $issues
+     */
+    private function auditImageBanner(BlockInstance $block, array &$issues): void
+    {
+        $desktopImage = self::scalarString($block->data['desktopImage'] ?? null);
+        if ($desktopImage === '') {
+            $issues[] = new AuditIssue(
+                severity: AuditIssue::SEVERITY_INFO,
+                code: self::CODE_EMPTY_BLOCK,
+                message: 'Image banner has no desktop image configured.',
+                blockId: $block->id,
+            );
+
+            return;
+        }
+
+        $alt = self::scalarString($block->data['alt'] ?? null);
+        $caption = self::scalarString($block->data['caption'] ?? null);
+        if ($alt === '' && $caption === '') {
+            $issues[] = new AuditIssue(
+                severity: AuditIssue::SEVERITY_WARNING,
+                code: self::CODE_MISSING_ALT,
+                message: 'Image banner defines a desktop image without alt text or caption.',
+                blockId: $block->id,
+            );
+        }
+    }
+
+    /**
+     * @param list<AuditIssue> $issues
+     */
+    private function auditCta(BlockInstance $block, array &$issues): void
+    {
+        $label = self::scalarString($block->data['buttonLabel'] ?? null);
+        $url = self::scalarString($block->data['buttonUrl'] ?? null);
+        if ($label !== '' && $url === '') {
+            $issues[] = new AuditIssue(
+                severity: AuditIssue::SEVERITY_WARNING,
+                code: self::CODE_ORPHAN_CTA,
+                message: sprintf('CTA block defines button label "%s" without a destination URL.', $label),
+                blockId: $block->id,
+            );
+        }
+    }
+
+    /**
+     * @param list<AuditIssue> $issues
+     */
+    private function auditLogoCloud(BlockInstance $block, array &$issues): void
+    {
+        $items = is_array($block->data['items'] ?? null) ? $block->data['items'] : [];
+        foreach ($items as $idx => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $imageUrl = self::scalarString($item['image'] ?? $item['imageUrl'] ?? null);
+            $name = self::scalarString($item['name'] ?? null);
+            if ($imageUrl !== '' && $name === '') {
+                $issues[] = new AuditIssue(
+                    severity: AuditIssue::SEVERITY_WARNING,
+                    code: self::CODE_MISSING_ALT,
+                    message: sprintf('Logo item #%d has an image URL without a partner name / alt text.', (int) $idx + 1),
+                    blockId: $block->id,
+                );
+            }
+        }
+    }
+
+    /**
+     * @param list<AuditIssue>   $issues
+     * @param array<string, int> $seenAbKeys
+     */
+    private function auditAbTest(BlockInstance $block, array &$issues, array &$seenAbKeys): void
+    {
+        $rawKey = self::scalarString($block->data['experimentKey'] ?? null);
+        if ($rawKey === '') {
+            return;
+        }
+
+        $experimentKey = VariantAssigner::sanitizeKey($rawKey);
+        if (isset($seenAbKeys[$experimentKey])) {
+            $issues[] = new AuditIssue(
+                severity: AuditIssue::SEVERITY_WARNING,
+                code: self::CODE_DUPLICATE_AB_KEY,
+                message: sprintf('Duplicate A/B experiment key "%s" detected on this page.', $experimentKey),
+                blockId: $block->id,
+            );
+
+            return;
+        }
+
+        $seenAbKeys[$experimentKey] = 1;
+    }
+
+    private static function scalarString(mixed $value): string
+    {
+        return is_scalar($value) ? trim((string) $value) : '';
+    }
+}

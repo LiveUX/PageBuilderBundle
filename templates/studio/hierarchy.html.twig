@@ -1,0 +1,7 @@
+{% extends '@LiveUXPageBuilder/studio/layout.html.twig' %}
+
+{% block title %}{{ meta.label|default(provider) }} — Visual Hierarchy Sorter{% endblock %}
+
+{% block content %}
+    <twig:LiveUX:PageBuilder:HierarchySorter :provider="provider" />
+{% endblock %}

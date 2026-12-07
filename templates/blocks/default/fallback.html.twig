@@ -1,0 +1,6 @@
+{# Fallback template when a block template is not found #}
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-block-fallback">
+    {% if data.title is defined and data.title %}
+        <h3>{{ data.title }}</h3>
+    {% endif %}
+</section>

@@ -1,0 +1,53 @@
+{% set ratio = data.ratio|default('50-50') %}
+{% set cols = slot_definitions|default(ratio == '33-33-33'
+    ? {'left': 'Column 1 (Left)', 'right': 'Column 2 (Middle)', 'third': 'Column 3 (Right)'}
+    : {'left': 'Column 1 (Left)', 'right': 'Column 2 (Right)'}
+) %}
+{% set hasVisibleSlotContent = is_editor|default(false) %}
+{% if not hasVisibleSlotContent %}
+    {% for slotName, slotLabel in cols %}
+        {% if slots[slotName]|default('')|trim is not empty %}
+            {% set hasVisibleSlotContent = true %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+{% if hasVisibleSlotContent %}
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-columns pb-ratio-{{ ratio }}">
+    {% if data.title %}<h3 class="pb-core-columns-title">{{ data.title }}</h3>{% endif %}
+    <div class="pb-core-columns-grid">
+        {% for slotName, slotLabel in cols %}
+            {% set slotHtml = slots[slotName]|default('') %}
+            <div class="pb-slot {{ is_editor|default(false) ? 'pb-slot-editable' : '' }}" data-slot="{{ slotName }}">
+                {% if is_editor|default(false) %}
+                    <div class="pb-slot-header">
+                        <span>{{ slotLabel }}</span>
+                    </div>
+                {% endif %}
+
+                {% if slotHtml is not empty %}
+                    <div class="pb-slot-items">{{ slotHtml|raw }}</div>
+                {% elseif is_editor|default(false) %}
+                    <div class="pb-slot-empty">Empty column</div>
+                {% endif %}
+
+                {% if is_editor|default(false) and slot_allowed_blocks|default([]) is not empty %}
+                    <div class="pb-slot-adder">
+                        <select
+                            class="pb-slot-add-select"
+                            aria-label="Add block to {{ slotLabel }}"
+                            data-parent-id="{{ block.id }}"
+                            data-slot-name="{{ slotName }}"
+                            data-action="change->liveux--page-builder--canvas#onSlotAddBlock"
+                        >
+                            <option value="">+ Add block to {{ slotLabel }}…</option>
+                            {% for item in slot_allowed_blocks %}
+                                <option value="{{ item.type }}">{{ pb_block_label(item.type, item.label) }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

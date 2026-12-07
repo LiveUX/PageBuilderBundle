@@ -1,0 +1,987 @@
+<div
+    {{ attributes.defaults({
+        'data-controller': 'liveux--page-builder--canvas',
+        'data-has-unsaved': hasUnsavedChanges ? '1' : '0',
+        'data-picker-profile': this.mediaPickerProfile,
+        'data-confirm-unsaved': pb_trans('page_builder.confirm_unsaved', 'You have unsaved changes. Leave this page anyway?'),
+        'data-prompt-image': pb_trans('page_builder.prompt_image_url', 'Image URL or path:'),
+        'class': 'pb-root pb-editor-root',
+    }) }}
+>
+    {% set instances = this.blockInstances %}
+    {% set audit = this.auditReport %}
+    {% set selectedSchema = this.selectedBlockSchema %}
+    {% set undoCount = this.undoCount %}
+
+    <div class="pb-crumb-bar">
+        <div class="pb-crumb-path">
+            <strong>{{ pb_trans('page_builder.page', 'Page') }}: <code>{{ page }}</code></strong>
+            <span class="pb-pill">v{{ version }}</span>
+            {% if hasUnsavedChanges %}
+                <span class="pb-pill pb-pill-warn" title="{{ pb_trans('page_builder.unsaved_hint', 'You have unsaved changes') }}">● {{ pb_trans('page_builder.unsaved', 'Unsaved') }}</span>
+            {% endif %}
+            {% if scheduledAt %}
+                <span class="pb-pill pb-pill-info" title="{{ pb_trans('page_builder.scheduled_publish', 'Scheduled Publish') }}">⏰ {{ scheduledAt|replace({'T': ' '}) }}</span>
+            {% endif %}
+            <span class="pb-pill" title="{{ pb_trans('page_builder.auditor', 'Page Auditor') }}">{{ audit.score }}/100 · {{ audit.issues|length }} {{ audit.issues|length == 1 ? pb_trans('page_builder.issue', 'issue') : pb_trans('page_builder.issues', 'issues') }}</span>
+        </div>
+
+        <div class="pb-toolbar-group">
+            <button type="button" class="pb-btn {{ showOutline ? 'pb-btn-active' : '' }}" data-action="live#action" data-live-action-param="toggleOutline">
+                ☰ {{ pb_trans('page_builder.outline', 'Layers') }}
+            </button>
+            <button
+                type="button"
+                class="pb-btn"
+                {% if undoCount == 0 %}disabled{% endif %}
+                data-action="live#action"
+                data-live-action-param="undo"
+                title="{{ pb_trans('page_builder.undo_hint', 'Undo last change (Ctrl+Z)') }}"
+            >
+                ↶ {{ pb_trans('page_builder.undo', 'Undo') }}{% if undoCount > 0 %} ({{ undoCount }}){% endif %}
+            </button>
+            <select class="pb-input" data-model="viewport" aria-label="{{ pb_trans('page_builder.viewport', 'Viewport') }}">
+                <option value="desktop" {% if viewport == 'desktop' %}selected{% endif %}>{{ pb_trans('page_builder.desktop', 'Desktop') }}</option>
+                <option value="tablet" {% if viewport == 'tablet' %}selected{% endif %}>{{ pb_trans('page_builder.tablet', 'Tablet') }}</option>
+                <option value="mobile" {% if viewport == 'mobile' %}selected{% endif %}>{{ pb_trans('page_builder.mobile', 'Mobile') }}</option>
+            </select>
+            <button type="button" class="pb-btn {{ showSeo ? 'pb-btn-active' : '' }}" data-action="live#action" data-live-action-param="toggleSeo">
+                🔍 {{ pb_trans('page_builder.seo', 'SEO') }}
+            </button>
+            <button type="button" class="pb-btn {{ showSchedule ? 'pb-btn-active' : '' }}" data-action="live#action" data-live-action-param="toggleSchedule">
+                ⏰ {{ pb_trans('page_builder.schedule', 'Schedule') }}
+            </button>
+            {% if this.previewAvailable %}
+                <button type="button" class="pb-btn" data-action="live#action" data-live-action-param="generatePreviewLink">
+                    🔗 {{ pb_trans('page_builder.preview_link', 'Preview Link') }}
+                </button>
+            {% endif %}
+            <button type="button" class="pb-btn {{ showCopy ? 'pb-btn-active' : '' }}" data-action="live#action" data-live-action-param="toggleCopy">
+                ⧉ {{ pb_trans('page_builder.copy_page', 'Copy') }}
+            </button>
+            <button type="button" class="pb-btn {{ showHistory ? 'pb-btn-active' : '' }}" data-action="live#action" data-live-action-param="toggleHistory">
+                ⏱ {{ pb_trans('page_builder.history', 'History') }}
+            </button>
+            <button type="button" class="pb-btn {{ showJson ? 'pb-btn-active' : '' }}" data-action="live#action" data-live-action-param="toggleJson">
+                { } {{ pb_trans('page_builder.json', 'JSON') }}
+            </button>
+            <button type="button" class="pb-btn" data-action="live#action" data-live-action-param="saveDraft" title="{{ pb_trans('page_builder.save_draft_hint', 'Save Draft (Ctrl+S)') }}">
+                {{ pb_trans('page_builder.save_draft', 'Save Draft') }}
+            </button>
+            <button type="button" class="pb-btn pb-btn-primary" data-action="live#action" data-live-action-param="publish">
+                {{ pb_trans('page_builder.publish', 'Publish') }}
+            </button>
+        </div>
+    </div>
+
+    {% if errorMessage %}
+        <div class="pb-flash pb-flash-error">{{ errorMessage }}</div>
+    {% endif %}
+    {% if flashMessage %}
+        <div class="pb-flash">{{ flashMessage }}</div>
+    {% endif %}
+
+    {% if previewUrl %}
+        <section class="pb-utility-panel pb-preview-bar">
+            <div class="pb-utility-head">
+                <strong>🔗 {{ pb_trans('page_builder.preview_link_ready', 'Shareable Draft Preview Link') }}</strong>
+                <div class="pb-inline-actions">
+                    <button
+                        type="button"
+                        class="pb-btn"
+                        data-copy-source="pb-preview-url-{{ page }}"
+                        data-copied-label="{{ pb_trans('page_builder.copied', 'Copied!') }}"
+                        data-action="click->liveux--page-builder--canvas#onCopyText"
+                    >
+                        📋 {{ pb_trans('page_builder.copy_url', 'Copy URL') }}
+                    </button>
+                    <a href="{{ previewUrl }}" target="_blank" rel="noopener noreferrer" class="pb-btn pb-btn-primary pb-studio-link-btn">
+                        ↗ {{ pb_trans('page_builder.open_preview', 'Open Preview') }}
+                    </a>
+                </div>
+            </div>
+            <input id="pb-preview-url-{{ page }}" type="text" class="pb-input" value="{{ previewUrl }}" readonly aria-label="{{ pb_trans('page_builder.preview_ready', 'Shareable Preview URL') }}" />
+        </section>
+    {% endif %}
+
+    {% if showSeo %}
+        {% set pageMeta = this.pageMeta %}
+        <section class="pb-utility-panel">
+            <div class="pb-utility-head">
+                <strong>🔍 {{ pb_trans('page_builder.seo_settings', 'Page SEO & Social Sharing') }}</strong>
+                <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="toggleSeo">✕ {{ pb_trans('page_builder.close', 'Close') }}</button>
+            </div>
+            <div class="pb-utility-grid">
+                <div class="pb-field">
+                    <label for="pb-seo-title-{{ page }}">{{ pb_trans('page_builder.seo_title', 'Meta Title') }}</label>
+                    <input
+                        id="pb-seo-title-{{ page }}"
+                        type="text"
+                        class="pb-input"
+                        maxlength="160"
+                        value="{{ pageMeta.title }}"
+                        placeholder="{{ pb_trans('page_builder.seo_title_placeholder', 'Custom page <title> & og:title') }}"
+                        data-page-meta-key="title"
+                        data-action="change->liveux--page-builder--canvas#onPageMetaChange"
+                    />
+                </div>
+                <div class="pb-field">
+                    <label for="pb-seo-og-image-{{ page }}">{{ pb_trans('page_builder.seo_og_image', 'Social Share Image (og:image)') }}</label>
+                    <div class="pb-media-input-row">
+                        <input
+                            id="pb-seo-og-image-{{ page }}"
+                            type="text"
+                            class="pb-input"
+                            maxlength="500"
+                            value="{{ pageMeta.ogImage }}"
+                            placeholder="/images/og-cover.jpg"
+                            data-page-meta-key="ogImage"
+                            data-action="change->liveux--page-builder--canvas#onPageMetaChange"
+                        />
+                        <button type="button" class="pb-mini-btn" data-action="click->liveux--page-builder--canvas#onPickMedia" title="{{ pb_trans('page_builder.pick_image', 'Pick Image') }}" aria-label="{{ pb_trans('page_builder.pick_image', 'Pick Image') }}">📁</button>
+                    </div>
+                </div>
+                <div class="pb-field pb-utility-span">
+                    <label for="pb-seo-description-{{ page }}">{{ pb_trans('page_builder.seo_description', 'Meta Description') }}</label>
+                    <textarea
+                        id="pb-seo-description-{{ page }}"
+                        class="pb-textarea"
+                        maxlength="320"
+                        placeholder="{{ pb_trans('page_builder.seo_description_placeholder', 'Concise summary for search engines and social previews (120–160 chars)') }}"
+                        data-page-meta-key="description"
+                        data-action="change->liveux--page-builder--canvas#onPageMetaChange"
+                    >{{ pageMeta.description }}</textarea>
+                </div>
+                <label class="pb-toggle-row pb-utility-span">
+                    <input
+                        type="checkbox"
+                        {% if pageMeta.noindex %}checked{% endif %}
+                        data-page-meta-key="noindex"
+                        data-action="change->liveux--page-builder--canvas#onPageMetaChange"
+                    />
+                    <span>{{ pb_trans('page_builder.seo_noindex', 'Hide from search engines (noindex, nofollow)') }}</span>
+                </label>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if showSchedule %}
+        <section class="pb-utility-panel">
+            <div class="pb-utility-head">
+                <strong>⏰ {{ pb_trans('page_builder.scheduled_publish', 'Scheduled Publish') }}</strong>
+                <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="toggleSchedule">✕ {{ pb_trans('page_builder.close', 'Close') }}</button>
+            </div>
+            <div class="pb-utility-inline">
+                <input
+                    id="pb-schedule-input-{{ page }}"
+                    type="datetime-local"
+                    class="pb-input"
+                    value="{{ scheduledAt|default('') }}"
+                    aria-label="{{ pb_trans('page_builder.publish_at', 'Publish at') }}"
+                />
+                <button
+                    type="button"
+                    class="pb-btn pb-btn-primary"
+                    data-source-id="pb-schedule-input-{{ page }}"
+                    data-action="click->liveux--page-builder--canvas#onSchedulePublish"
+                >
+                    ⏰ {{ pb_trans('page_builder.schedule_btn', 'Schedule Publish') }}
+                </button>
+                {% if scheduledAt %}
+                    <button
+                        type="button"
+                        class="pb-btn"
+                        data-action="live#action"
+                        data-live-action-param="cancelSchedule"
+                    >
+                        ✕ {{ pb_trans('page_builder.cancel_schedule', 'Cancel Schedule') }}
+                    </button>
+                {% endif %}
+            </div>
+            <div class="pb-muted">{{ pb_trans('page_builder.schedule_hint', 'Freezes the current draft and automatically serves it at the selected time.') }}</div>
+        </section>
+    {% endif %}
+
+    {% if showCopy %}
+        <section class="pb-utility-panel">
+            <div class="pb-utility-head">
+                <strong>⧉ {{ pb_trans('page_builder.copy_page_title', 'Copy Page to Another Code / Locale / Theme') }}</strong>
+                <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="toggleCopy">✕ {{ pb_trans('page_builder.close', 'Close') }}</button>
+            </div>
+            <div class="pb-utility-grid pb-utility-grid-3">
+                <div class="pb-field">
+                    <label for="pb-copy-code-{{ page }}">{{ pb_trans('page_builder.target_code', 'Target Page Code') }}</label>
+                    <input id="pb-copy-code-{{ page }}" type="text" class="pb-input" value="{{ page }}_copy" placeholder="e.g. summer_sale" />
+                </div>
+                <div class="pb-field">
+                    <label for="pb-copy-locale-{{ page }}">{{ pb_trans('page_builder.target_locale', 'Target Locale') }}</label>
+                    <input id="pb-copy-locale-{{ page }}" type="text" class="pb-input" value="{{ locale }}" placeholder="default" />
+                </div>
+                <div class="pb-field">
+                    <label for="pb-copy-theme-{{ page }}">{{ pb_trans('page_builder.target_theme', 'Target Theme') }}</label>
+                    <input id="pb-copy-theme-{{ page }}" type="text" class="pb-input" value="{{ theme }}" placeholder="default" />
+                </div>
+            </div>
+            <div>
+                <button
+                    type="button"
+                    class="pb-btn pb-btn-primary"
+                    data-code-id="pb-copy-code-{{ page }}"
+                    data-locale-id="pb-copy-locale-{{ page }}"
+                    data-theme-id="pb-copy-theme-{{ page }}"
+                    data-action="click->liveux--page-builder--canvas#onCopyPage"
+                >
+                    ⧉ {{ pb_trans('page_builder.copy_page_btn', 'Create Page Copy') }}
+                </button>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if showHistory %}
+        {% set revisions = this.revisions %}
+        {% set revisionDiff = this.revisionDiff %}
+        <section class="pb-utility-panel">
+            <div class="pb-utility-head">
+                <strong>⏱ {{ pb_trans('page_builder.history', 'History') }}</strong>
+                <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="toggleHistory">✕ {{ pb_trans('page_builder.close', 'Close') }}</button>
+            </div>
+            {% if revisions is empty %}
+                <div class="pb-muted">{{ pb_trans('page_builder.no_revisions', 'No published revisions yet. Click Publish to create your first snapshot.') }}</div>
+            {% else %}
+                <div class="pb-revision-list">
+                    {% for rev in revisions %}
+                        <div class="pb-revision-row">
+                            <div>
+                                <strong>v{{ rev.version }}</strong>
+                                <span class="pb-muted">· {{ rev.createdAt|date('Y-m-d H:i') }}{% if rev.createdBy %} · {{ rev.createdBy }}{% endif %}{% if rev.note %} — {{ rev.note }}{% endif %}</span>
+                            </div>
+                            <div class="pb-inline-actions">
+                                <button
+                                    type="button"
+                                    class="pb-btn {{ comparingRevisionId == rev.id ? 'pb-btn-active' : '' }}"
+                                    data-action="live#action"
+                                    data-live-action-param="compareRevision"
+                                    data-live-revision-id-param="{{ rev.id }}"
+                                >
+                                    ⇄ {{ pb_trans('page_builder.compare', 'Compare') }}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="pb-btn"
+                                    data-action="live#action"
+                                    data-live-action-param="restoreRevision"
+                                    data-live-revision-id-param="{{ rev.id }}"
+                                >
+                                    ↺ {{ pb_trans('page_builder.restore', 'Restore') }}
+                                </button>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+                {% if revisionDiff %}
+                    <div class="pb-diff-box">
+                        <div class="pb-utility-head">
+                            <strong>⇄ {{ pb_trans('page_builder.diff_title', 'Changes since v%version%', {'%version%': revisionDiff.revision.version}) }}</strong>
+                            <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="compareRevision" data-live-revision-id-param="" title="{{ pb_trans('page_builder.close', 'Close') }}" aria-label="{{ pb_trans('page_builder.close', 'Close') }}">✕</button>
+                        </div>
+                        {% if revisionDiff.entries is empty %}
+                            <div class="pb-muted">{{ pb_trans('page_builder.diff_none', 'No differences from current draft.') }}</div>
+                        {% else %}
+                            <div class="pb-diff-list">
+                                {% for diffEntry in revisionDiff.entries %}
+                                    <div class="pb-diff-row pb-diff-{{ diffEntry.status }}">
+                                        <span class="pb-diff-badge">
+                                            {% if diffEntry.status == 'added' %}+ {{ pb_trans('page_builder.diff_added', 'Added') }}
+                                            {% elseif diffEntry.status == 'removed' %}− {{ pb_trans('page_builder.diff_removed', 'Removed') }}
+                                            {% elseif diffEntry.status == 'moved' %}↕ {{ pb_trans('page_builder.diff_moved', 'Moved') }}
+                                            {% else %}~ {{ pb_trans('page_builder.diff_changed', 'Changed') }}{% endif %}
+                                        </span>
+                                        <strong>{{ diffEntry.label }}</strong>
+                                        <code>{{ diffEntry.id }}</code>
+                                        {% if diffEntry.fields is not empty %}
+                                            <span class="pb-muted">({{ diffEntry.fields|join(', ') }})</span>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            {% endif %}
+        </section>
+    {% endif %}
+
+    {% if showJson %}
+        <section class="pb-utility-panel">
+            <div class="pb-utility-head">
+                <strong>{ } {{ pb_trans('page_builder.json_io', 'JSON Export / Import') }}</strong>
+                <div class="pb-inline-actions">
+                    <button
+                        type="button"
+                        class="pb-btn pb-btn-primary"
+                        data-source-id="pb-json-io-{{ page }}"
+                        data-action="click->liveux--page-builder--canvas#onImportJson"
+                    >
+                        {{ pb_trans('page_builder.import_json', 'Import JSON') }}
+                    </button>
+                    <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="toggleJson">✕ {{ pb_trans('page_builder.close', 'Close') }}</button>
+                </div>
+            </div>
+            <textarea id="pb-json-io-{{ page }}" class="pb-textarea pb-json-textarea" aria-label="{{ pb_trans('page_builder.json_io', 'Export / Import Page JSON') }}">{{ this.exportJson }}</textarea>
+        </section>
+    {% endif %}
+
+    {% if audit.issues is not empty %}
+        <div class="pb-audit-banner">
+            {% for issue in audit.issues %}
+                <div class="pb-audit-item pb-sev-{{ issue.severity }}">
+                    <span><strong>[{{ issue.severity|upper }}]</strong> {{ issue.message }}</span>
+                    {% if issue.autoFixable %}
+                        <button
+                            type="button"
+                            class="pb-btn pb-btn-primary"
+                            data-action="live#action"
+                            data-live-action-param="autoFixIssue"
+                            data-live-issue-code-param="{{ issue.code }}"
+                            data-live-block-id-param="{{ issue.blockId ?? '' }}"
+                        >
+                            ⚡ {{ issue.fixLabel|default(pb_trans('page_builder.auto_fix', 'Auto-Fix')) }}
+                        </button>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="pb-editor-layout">
+        {% if showOutline %}
+            <aside class="pb-outline-panel">
+                <div class="pb-panel-title">{{ pb_trans('page_builder.layer_tree', 'Layer Tree') }}</div>
+                <div class="pb-outline-list">
+                    {% for block in instances %}
+                        {% set blockSlots = this.blockSlots(block) %}
+                        <button
+                            type="button"
+                            class="pb-outline-row {{ selectedBlockId == block.id ? 'pb-active' : '' }} {{ not block.active ? 'pb-off' : '' }}"
+                            data-scroll-block-id="{{ block.id }}"
+                            data-action="click->liveux--page-builder--canvas#onScrollToBlock live#action"
+                            data-live-action-param="selectBlock"
+                            data-live-block-id-param="{{ block.id }}"
+                        >
+                            <span>{{ loop.index }}. {{ this.blockLabel(block.type) }}</span>
+                            <span>{{ block.locked ? '🔒' : '' }}{{ not block.active ? '🚫' : '' }}</span>
+                        </button>
+                        {% if blockSlots is not empty %}
+                            <div class="pb-outline-slots">
+                                {% for slotName, slotInfo in blockSlots %}
+                                    <div class="pb-outline-slot-label">{{ slotInfo.label }} ({{ slotInfo.blocks|length }})</div>
+                                    {% for child in slotInfo.blocks %}
+                                        <button
+                                            type="button"
+                                            class="pb-outline-row pb-outline-child {{ selectedBlockId == child.id ? 'pb-active' : '' }} {{ not child.active ? 'pb-off' : '' }}"
+                                            data-scroll-block-id="{{ child.id }}"
+                                            data-action="click->liveux--page-builder--canvas#onScrollToBlock live#action"
+                                            data-live-action-param="selectBlock"
+                                            data-live-block-id-param="{{ child.id }}"
+                                        >
+                                            <span>↳ {{ this.blockLabel(child.type) }}</span>
+                                            <span>{{ not child.active ? '🚫' : '' }}</span>
+                                        </button>
+                                    {% endfor %}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+
+                {% set savedSections = this.savedSections %}
+                {% if savedSections is not empty %}
+                    <div class="pb-panel-title pb-mt-md">★ {{ pb_trans('page_builder.saved_sections', 'Saved Sections') }}</div>
+                    <div class="pb-lib-stack">
+                        {% for sec in savedSections %}
+                            <div class="pb-section-row">
+                                <button
+                                    type="button"
+                                    class="pb-section-insert"
+                                    data-action="live#action"
+                                    data-live-action-param="insertSection"
+                                    data-live-section-id-param="{{ sec.id }}"
+                                >
+                                    <strong>+ {{ sec.note|default(this.blockLabel(sec.type)) }}</strong>
+                                    <span>{{ this.blockLabel(sec.type) }}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="pb-mini-btn pb-mini-del"
+                                    data-action="live#action"
+                                    data-live-action-param="deleteSection"
+                                    data-live-section-id-param="{{ sec.id }}"
+                                    title="{{ pb_trans('page_builder.delete_section', 'Delete saved section') }}"
+                                    aria-label="{{ pb_trans('page_builder.delete_section', 'Delete saved section') }}"
+                                >✕</button>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <div class="pb-panel-title pb-mt-md">+ {{ pb_trans('page_builder.block_library', 'Block Library') }}</div>
+                {% for groupName, items in this.groupedLibrary %}
+                    <div class="pb-lib-group-label">{{ this.groupLabel(groupName) }}</div>
+                    <div class="pb-lib-stack">
+                        {% for item in items %}
+                            <button
+                                type="button"
+                                class="pb-lib-item"
+                                data-action="live#action"
+                                data-live-action-param="addBlock"
+                                data-live-type-param="{{ item.type }}"
+                                data-live-index-param="-1"
+                            >
+                                <strong>+ {{ this.blockLabel(item.type) }}</strong>
+                                <span>{{ this.blockDescription(item.type, item.description) }}</span>
+                            </button>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </aside>
+        {% endif %}
+
+        <main class="pb-canvas-stage pb-vp-{{ viewport }}" data-liveux--page-builder--canvas-target="canvas">
+            {% if instances is empty %}
+                <div class="pb-empty">
+                    <strong>{{ pb_trans('page_builder.add_block', 'Add Block') }}</strong>
+                    <p class="pb-mt-sm">{{ pb_trans('page_builder.empty_canvas', 'No sections yet. Add your first block from the library.') }}</p>
+                </div>
+            {% else %}
+                {% for block in instances %}
+                    <div
+                        class="pb-canvas-block {{ not block.active ? 'pb-off' : '' }} {{ selectedBlockId == block.id ? 'pb-selected' : '' }}"
+                        draggable="{{ block.locked ? 'false' : 'true' }}"
+                        data-block-id="{{ block.id }}"
+                        data-liveux--page-builder--canvas-target="block"
+                        data-action="dragstart->liveux--page-builder--canvas#onDragStart dragover->liveux--page-builder--canvas#onDragOver dragleave->liveux--page-builder--canvas#onDragLeave drop->liveux--page-builder--canvas#onDrop dragend->liveux--page-builder--canvas#onDragEnd"
+                    >
+                        <div class="pb-float-bar">
+                            <span class="pb-float-label">{{ block.locked ? '🔒' : '⋮⋮' }} {{ this.blockLabel(block.type) }}</span>
+                            {% if not block.locked %}
+                                <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="moveBlock" data-live-block-id-param="{{ block.id }}" data-live-direction-param="-1" title="{{ pb_trans('page_builder.move_up', 'Move Up') }}" aria-label="{{ pb_trans('page_builder.move_up', 'Move Up') }}">↑</button>
+                                <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="moveBlock" data-live-block-id-param="{{ block.id }}" data-live-direction-param="1" title="{{ pb_trans('page_builder.move_down', 'Move Down') }}" aria-label="{{ pb_trans('page_builder.move_down', 'Move Down') }}">↓</button>
+                            {% endif %}
+                            <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="duplicateBlock" data-live-block-id-param="{{ block.id }}" title="{{ pb_trans('page_builder.duplicate', 'Duplicate') }}" aria-label="{{ pb_trans('page_builder.duplicate', 'Duplicate') }}">⧉</button>
+                            <button
+                                type="button"
+                                class="pb-fb-btn"
+                                data-block-id="{{ block.id }}"
+                                data-default-name="{{ this.blockLabel(block.type) }}"
+                                data-prompt-label="{{ pb_trans('page_builder.save_section_prompt', 'Section name:') }}"
+                                data-action="click->liveux--page-builder--canvas#onSaveSection"
+                                title="{{ pb_trans('page_builder.save_as_section', 'Save as Reusable Section') }}"
+                                aria-label="{{ pb_trans('page_builder.save_as_section', 'Save as Reusable Section') }}"
+                            >💾</button>
+                            <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="toggleBlockActive" data-live-block-id-param="{{ block.id }}" title="{{ pb_trans('page_builder.toggle_visibility', 'Toggle Visibility') }}" aria-label="{{ pb_trans('page_builder.toggle_visibility', 'Toggle Visibility') }}">{{ block.active ? '👁' : '🚫' }}</button>
+                            <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="toggleBlockLock" data-live-block-id-param="{{ block.id }}" title="{{ pb_trans('page_builder.toggle_lock', 'Lock / Unlock') }}" aria-label="{{ pb_trans('page_builder.toggle_lock', 'Lock / Unlock') }}">{{ block.locked ? '🔓' : '🔒' }}</button>
+                            <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="selectBlock" data-live-block-id-param="{{ block.id }}">⚙ {{ pb_trans('page_builder.settings', 'Settings') }}</button>
+                            {% if not block.locked %}
+                                <button type="button" class="pb-fb-btn pb-fb-del" data-action="live#action" data-live-action-param="removeBlock" data-live-block-id-param="{{ block.id }}" title="{{ pb_trans('page_builder.delete', 'Delete') }}" aria-label="{{ pb_trans('page_builder.delete', 'Delete') }}">✕</button>
+                            {% endif %}
+                        </div>
+
+                        <div
+                            class="pb-canvas-block-inner"
+                            data-block-id="{{ block.id }}"
+                            data-action="click->liveux--page-builder--canvas#onSelectBlock"
+                        >
+                            {{ this.renderBlockHtml(block, loop.index0)|raw }}
+                        </div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        </main>
+
+        {% if selectedSchema %}
+            <aside class="pb-drawer-panel" id="pb-drawer-{{ selectedSchema.block.id }}-r{{ stateRevision }}">
+                {% if selectedSchema.parentId %}
+                    <button
+                        type="button"
+                        class="pb-drawer-back"
+                        data-action="live#action"
+                        data-live-action-param="selectBlock"
+                        data-live-block-id-param="{{ selectedSchema.parentId }}"
+                    >
+                        ← {{ selectedSchema.parentLabel }} · {{ selectedSchema.slotLabel }}
+                    </button>
+                {% endif %}
+
+                <div class="pb-drawer-head">
+                    <strong>⚙ {{ selectedSchema.label }}</strong>
+                    <button type="button" class="pb-btn" data-action="live#action" data-live-action-param="selectBlock" data-live-block-id-param="" title="{{ pb_trans('page_builder.close', 'Close') }}" aria-label="{{ pb_trans('page_builder.close', 'Close') }}">✕</button>
+                </div>
+
+                {% if selectedSchema.settingsTemplate|default(null) %}
+                    {{ include(selectedSchema.settingsTemplate, { block: selectedSchema.block, schema: selectedSchema }) }}
+                {% endif %}
+
+                {% for field in selectedSchema.fields %}
+                    {% set val = selectedSchema.block.data[field.name] is defined ? selectedSchema.block.data[field.name] : field.default %}
+                    {% if field.type == 'media' %}
+                        {% set mediaVal = val is iterable ? '' : val %}
+                        <div class="pb-field">
+                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <div class="pb-media-input-row">
+                                <input
+                                    id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                    type="text"
+                                    class="pb-input"
+                                    value="{{ mediaVal }}"
+                                    placeholder="/images/..."
+                                    data-block-id="{{ selectedSchema.block.id }}"
+                                    data-field-name="{{ field.name }}"
+                                    data-field-type="media"
+                                    data-action="change->liveux--page-builder--canvas#onFieldChange"
+                                />
+                                <button type="button" class="pb-mini-btn" data-action="click->liveux--page-builder--canvas#onPickMedia" title="{{ pb_trans('page_builder.pick_image', 'Pick Image') }}" aria-label="{{ pb_trans('page_builder.pick_image', 'Pick Image') }}">📁</button>
+                            </div>
+                            {% set mediaPreviewUrl = mediaVal is not empty ? pb_image_url(mediaVal) : null %}
+                            {% if mediaPreviewUrl %}
+                                <div class="pb-media-preview">
+                                    <img src="{{ mediaPreviewUrl }}" alt="{{ field.label }}" loading="lazy" />
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% elseif field.type == 'entity_picker' and this.pickerAvailable(field.options.refType|default('')) %}
+                        <div class="pb-field">
+                            <label for="pb-picker-input-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <twig:LiveUX:PageBuilder:EntityPicker
+                                key="pb-picker-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                refType="{{ field.options.refType }}"
+                                blockId="{{ selectedSchema.block.id }}"
+                                field="{{ field.name }}"
+                                :multiple="field.options.multiple|default(false)"
+                                :value="this.pickerValue(val)"
+                            />
+                        </div>
+                    {% elseif field.type in ['text', 'link', 'color_token', 'entity_picker'] %}
+                        <div class="pb-field">
+                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <input
+                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                type="text"
+                                class="pb-input"
+                                value="{{ val is iterable ? (field.type == 'entity_picker' ? val|join(', ') : '') : val }}"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-field-name="{{ field.name }}"
+                                data-field-type="{{ field.type }}"
+                                data-action="change->liveux--page-builder--canvas#onFieldChange"
+                            />
+                        </div>
+                    {% elseif field.type == 'number' %}
+                        <div class="pb-field">
+                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <input
+                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                type="number"
+                                class="pb-input"
+                                value="{{ val is iterable ? 0 : val }}"
+                                {% if field.options.min is defined and field.options.min is not null %}min="{{ field.options.min }}"{% endif %}
+                                {% if field.options.max is defined and field.options.max is not null %}max="{{ field.options.max }}"{% endif %}
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-field-name="{{ field.name }}"
+                                data-field-type="number"
+                                data-action="change->liveux--page-builder--canvas#onFieldChange"
+                            />
+                        </div>
+                    {% elseif field.type == 'datetime' %}
+                        <div class="pb-field">
+                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <input
+                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                type="datetime-local"
+                                class="pb-input"
+                                value="{{ val is iterable ? '' : val }}"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-field-name="{{ field.name }}"
+                                data-field-type="datetime"
+                                data-action="change->liveux--page-builder--canvas#onFieldChange"
+                            />
+                        </div>
+                    {% elseif field.type == 'toggle' %}
+                        <label class="pb-toggle-row">
+                            <input
+                                type="checkbox"
+                                {% if val %}checked{% endif %}
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-field-name="{{ field.name }}"
+                                data-field-type="toggle"
+                                data-action="change->liveux--page-builder--canvas#onFieldChange"
+                            />
+                            <span>{{ field.label }}</span>
+                        </label>
+                    {% elseif field.type in ['textarea', 'rich_text', 'code'] %}
+                        <div class="pb-field">
+                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <textarea
+                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                class="pb-textarea"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-field-name="{{ field.name }}"
+                                data-field-type="{{ field.type }}"
+                                data-action="change->liveux--page-builder--canvas#onFieldChange"
+                            >{{ val is iterable ? '' : val }}</textarea>
+                        </div>
+                    {% elseif field.type == 'select' %}
+                        <div class="pb-field">
+                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <select
+                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                class="pb-input"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-field-name="{{ field.name }}"
+                                data-field-type="select"
+                                data-action="change->liveux--page-builder--canvas#onFieldChange"
+                            >
+                                {% for choiceLabel, choiceVal in field.options.choices|default({}) %}
+                                    <option value="{{ choiceVal }}" {% if val == choiceVal %}selected{% endif %}>{{ choiceLabel }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% elseif field.type == 'repeater' %}
+                        {% set repItems = val is iterable ? val : [] %}
+                        <div class="pb-repeater-section">
+                            <div class="pb-repeater-head">
+                                <span class="pb-panel-title">{{ field.label }} ({{ repItems|length }})</span>
+                                <button
+                                    type="button"
+                                    class="pb-mini-btn"
+                                    data-action="live#action"
+                                    data-live-action-param="addRepeaterItem"
+                                    data-live-block-id-param="{{ selectedSchema.block.id }}"
+                                    data-live-field-param="{{ field.name }}"
+                                >
+                                    + Add Item
+                                </button>
+                            </div>
+                            {% for repItem in repItems %}
+                                {% set itemIdx = loop.index0 %}
+                                <div class="pb-repeater-row">
+                                    <details class="pb-repeater-item" {% if loop.first %}open{% endif %}>
+                                        <summary class="pb-repeater-summary">
+                                            {% set itemLabel = repItem.title|default(repItem.label|default(repItem.question|default(repItem.name|default(repItem.author|default('Item ' ~ loop.index))))) %}
+                                            <span>#{{ loop.index }} {{ itemLabel is iterable ? ('Item ' ~ loop.index) : itemLabel }}</span>
+                                        </summary>
+                                        <div class="pb-repeater-body">
+                                            {% for sub in field.children|default([]) %}
+                                                {% set subVal = repItem[sub.name] is defined ? repItem[sub.name] : sub.default %}
+                                                {% set repInputId = 'pb-rep-' ~ selectedSchema.block.id ~ '-' ~ field.name ~ '-' ~ itemIdx ~ '-' ~ sub.name %}
+                                                {% if sub.type == 'toggle' %}
+                                                    <label class="pb-toggle-row">
+                                                        <input
+                                                            type="checkbox"
+                                                            {% if subVal %}checked{% endif %}
+                                                            data-block-id="{{ selectedSchema.block.id }}"
+                                                            data-field-name="{{ field.name }}"
+                                                            data-item-index="{{ itemIdx }}"
+                                                            data-sub-field="{{ sub.name }}"
+                                                            data-field-type="toggle"
+                                                            data-action="change->liveux--page-builder--canvas#onRepeaterFieldChange"
+                                                        />
+                                                        <span>{{ sub.label }}</span>
+                                                    </label>
+                                                {% elseif sub.type in ['textarea', 'rich_text', 'code'] %}
+                                                    <div class="pb-field">
+                                                        <label for="{{ repInputId }}">{{ sub.label }}</label>
+                                                        <textarea
+                                                            id="{{ repInputId }}"
+                                                            class="pb-textarea"
+                                                            data-block-id="{{ selectedSchema.block.id }}"
+                                                            data-field-name="{{ field.name }}"
+                                                            data-item-index="{{ itemIdx }}"
+                                                            data-sub-field="{{ sub.name }}"
+                                                            data-field-type="{{ sub.type }}"
+                                                            data-action="change->liveux--page-builder--canvas#onRepeaterFieldChange"
+                                                        >{{ subVal is iterable ? '' : subVal }}</textarea>
+                                                    </div>
+                                                {% elseif sub.type == 'select' %}
+                                                    <div class="pb-field">
+                                                        <label for="{{ repInputId }}">{{ sub.label }}</label>
+                                                        <select
+                                                            id="{{ repInputId }}"
+                                                            class="pb-input"
+                                                            data-block-id="{{ selectedSchema.block.id }}"
+                                                            data-field-name="{{ field.name }}"
+                                                            data-item-index="{{ itemIdx }}"
+                                                            data-sub-field="{{ sub.name }}"
+                                                            data-field-type="select"
+                                                            data-action="change->liveux--page-builder--canvas#onRepeaterFieldChange"
+                                                        >
+                                                            {% for choiceLabel, choiceVal in sub.options.choices|default({}) %}
+                                                                <option value="{{ choiceVal }}" {% if subVal == choiceVal %}selected{% endif %}>{{ choiceLabel }}</option>
+                                                            {% endfor %}
+                                                        </select>
+                                                    </div>
+                                                {% elseif sub.type == 'datetime' %}
+                                                    <div class="pb-field">
+                                                        <label for="{{ repInputId }}">{{ sub.label }}</label>
+                                                        <input
+                                                            id="{{ repInputId }}"
+                                                            type="datetime-local"
+                                                            class="pb-input"
+                                                            value="{{ subVal is iterable ? '' : subVal }}"
+                                                            data-block-id="{{ selectedSchema.block.id }}"
+                                                            data-field-name="{{ field.name }}"
+                                                            data-item-index="{{ itemIdx }}"
+                                                            data-sub-field="{{ sub.name }}"
+                                                            data-field-type="datetime"
+                                                            data-action="change->liveux--page-builder--canvas#onRepeaterFieldChange"
+                                                        />
+                                                    </div>
+                                                {% elseif sub.type == 'media' %}
+                                                    {% set subMedia = subVal is iterable ? '' : subVal %}
+                                                    <div class="pb-field">
+                                                        <label for="{{ repInputId }}">{{ sub.label }}</label>
+                                                        <div class="pb-media-input-row">
+                                                            <input
+                                                                id="{{ repInputId }}"
+                                                                type="text"
+                                                                class="pb-input"
+                                                                value="{{ subMedia }}"
+                                                                placeholder="/images/..."
+                                                                data-block-id="{{ selectedSchema.block.id }}"
+                                                                data-field-name="{{ field.name }}"
+                                                                data-item-index="{{ itemIdx }}"
+                                                                data-sub-field="{{ sub.name }}"
+                                                                data-field-type="media"
+                                                                data-action="change->liveux--page-builder--canvas#onRepeaterFieldChange"
+                                                            />
+                                                            <button type="button" class="pb-mini-btn" data-action="click->liveux--page-builder--canvas#onPickMedia" title="{{ pb_trans('page_builder.pick_image', 'Pick Image') }}" aria-label="{{ pb_trans('page_builder.pick_image', 'Pick Image') }}">📁</button>
+                                                        </div>
+                                                        {% set subMediaPreviewUrl = subMedia is not empty ? pb_image_url(subMedia) : null %}
+                                                        {% if subMediaPreviewUrl %}
+                                                            <div class="pb-media-preview">
+                                                                <img src="{{ subMediaPreviewUrl }}" alt="{{ sub.label }}" loading="lazy" />
+                                                            </div>
+                                                        {% endif %}
+                                                    </div>
+                                                {% else %}
+                                                    <div class="pb-field">
+                                                        <label for="{{ repInputId }}">{{ sub.label }}</label>
+                                                        <input
+                                                            id="{{ repInputId }}"
+                                                            type="{{ sub.type == 'number' ? 'number' : 'text' }}"
+                                                            class="pb-input"
+                                                            value="{{ subVal is iterable ? (sub.type == 'entity_picker' ? subVal|join(', ') : '') : subVal }}"
+                                                            {% if sub.type == 'number' and sub.options.min is defined and sub.options.min is not null %}min="{{ sub.options.min }}"{% endif %}
+                                                            {% if sub.type == 'number' and sub.options.max is defined and sub.options.max is not null %}max="{{ sub.options.max }}"{% endif %}
+                                                            data-block-id="{{ selectedSchema.block.id }}"
+                                                            data-field-name="{{ field.name }}"
+                                                            data-item-index="{{ itemIdx }}"
+                                                            data-sub-field="{{ sub.name }}"
+                                                            data-field-type="{{ sub.type }}"
+                                                            data-action="change->liveux--page-builder--canvas#onRepeaterFieldChange"
+                                                        />
+                                                    </div>
+                                                {% endif %}
+                                            {% endfor %}
+                                        </div>
+                                    </details>
+                                    <div class="pb-drawer-slot-btns">
+                                        <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="moveRepeaterItem" data-live-block-id-param="{{ selectedSchema.block.id }}" data-live-field-param="{{ field.name }}" data-live-index-param="{{ itemIdx }}" data-live-direction-param="-1" title="{{ pb_trans('page_builder.move_up', 'Move Up') }}" aria-label="{{ pb_trans('page_builder.move_up', 'Move Up') }}">↑</button>
+                                        <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="moveRepeaterItem" data-live-block-id-param="{{ selectedSchema.block.id }}" data-live-field-param="{{ field.name }}" data-live-index-param="{{ itemIdx }}" data-live-direction-param="1" title="{{ pb_trans('page_builder.move_down', 'Move Down') }}" aria-label="{{ pb_trans('page_builder.move_down', 'Move Down') }}">↓</button>
+                                        <button type="button" class="pb-mini-btn pb-mini-del" data-action="live#action" data-live-action-param="removeRepeaterItem" data-live-block-id-param="{{ selectedSchema.block.id }}" data-live-field-param="{{ field.name }}" data-live-index-param="{{ itemIdx }}" title="{{ pb_trans('page_builder.delete', 'Remove') }}" aria-label="{{ pb_trans('page_builder.delete', 'Remove') }}">✕</button>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% endfor %}
+
+                {% if selectedSchema.slots is not empty %}
+                    {% set slotAllowed = this.slotAllowedLibrary %}
+                    <div class="pb-drawer-slots">
+                        <div class="pb-panel-title pb-mt-sm">{{ pb_trans('page_builder.columns_slots', 'Columns / Slots') }}</div>
+                        {% for slotName, slotInfo in selectedSchema.slots %}
+                            <div class="pb-drawer-slot-box">
+                                <div class="pb-drawer-slot-head">
+                                    <strong>{{ slotInfo.label }}</strong>
+                                    <span class="pb-pill">{{ slotInfo.blocks|length }}</span>
+                                </div>
+                                {% if slotInfo.blocks is empty %}
+                                    <div class="pb-muted">No blocks in this column yet.</div>
+                                {% else %}
+                                    <div class="pb-drawer-slot-list">
+                                        {% for child in slotInfo.blocks %}
+                                            <div class="pb-drawer-slot-item">
+                                                <button
+                                                    type="button"
+                                                    class="pb-drawer-slot-edit"
+                                                    data-action="live#action"
+                                                    data-live-action-param="selectBlock"
+                                                    data-live-block-id-param="{{ child.id }}"
+                                                >
+                                                    ⚙ {{ this.blockLabel(child.type) }}
+                                                </button>
+                                                {% if not child.locked %}
+                                                    <div class="pb-drawer-slot-btns">
+                                                        <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="moveBlock" data-live-block-id-param="{{ child.id }}" data-live-direction-param="-1" title="{{ pb_trans('page_builder.move_up', 'Move Up') }}" aria-label="{{ pb_trans('page_builder.move_up', 'Move Up') }}">↑</button>
+                                                        <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="moveBlock" data-live-block-id-param="{{ child.id }}" data-live-direction-param="1" title="{{ pb_trans('page_builder.move_down', 'Move Down') }}" aria-label="{{ pb_trans('page_builder.move_down', 'Move Down') }}">↓</button>
+                                                        <button type="button" class="pb-mini-btn pb-mini-del" data-action="live#action" data-live-action-param="removeBlock" data-live-block-id-param="{{ child.id }}" title="{{ pb_trans('page_builder.delete', 'Delete') }}" aria-label="{{ pb_trans('page_builder.delete', 'Delete') }}">✕</button>
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                                {% if slotAllowed is not empty %}
+                                    <select
+                                        class="pb-input"
+                                        aria-label="Add block to {{ slotInfo.label }}"
+                                        data-parent-id="{{ selectedSchema.block.id }}"
+                                        data-slot-name="{{ slotName }}"
+                                        data-action="change->liveux--page-builder--canvas#onSlotAddBlock"
+                                    >
+                                        <option value="">+ Add block to {{ slotInfo.label }}…</option>
+                                        {% for item in slotAllowed %}
+                                            <option value="{{ item.type }}">{{ this.blockLabel(item.type) }}</option>
+                                        {% endfor %}
+                                    </select>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <details class="pb-meta-details">
+                    <summary class="pb-meta-summary">{{ pb_trans('page_builder.visibility_schedule', 'Visibility, Schedule & Note') }}</summary>
+                    <div class="pb-meta-body">
+                        <label class="pb-toggle-row">
+                            <input
+                                type="checkbox"
+                                {% if selectedSchema.block.visibility.desktop is not defined or selectedSchema.block.visibility.desktop %}checked{% endif %}
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-meta-section="visibility"
+                                data-meta-key="desktop"
+                                data-action="change->liveux--page-builder--canvas#onMetaChange"
+                            />
+                            <span>{{ pb_trans('page_builder.show_on_desktop', 'Show on Desktop') }}</span>
+                        </label>
+                        <label class="pb-toggle-row">
+                            <input
+                                type="checkbox"
+                                {% if selectedSchema.block.visibility.mobile is not defined or selectedSchema.block.visibility.mobile %}checked{% endif %}
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-meta-section="visibility"
+                                data-meta-key="mobile"
+                                data-action="change->liveux--page-builder--canvas#onMetaChange"
+                            />
+                            <span>{{ pb_trans('page_builder.show_on_mobile', 'Show on Mobile') }}</span>
+                        </label>
+                        <div class="pb-field">
+                            <label for="pb-meta-{{ selectedSchema.block.id }}-role">{{ pb_trans('page_builder.audience_role', 'Audience / Role') }}</label>
+                            <input
+                                id="pb-meta-{{ selectedSchema.block.id }}-role"
+                                type="text"
+                                class="pb-input"
+                                value="{{ selectedSchema.block.visibility.role|default('') }}"
+                                placeholder="all, guest, authenticated, ROLE_VIP"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-meta-section="visibility"
+                                data-meta-key="role"
+                                data-action="change->liveux--page-builder--canvas#onMetaChange"
+                            />
+                        </div>
+                        <div class="pb-field">
+                            <label for="pb-meta-{{ selectedSchema.block.id }}-utm">{{ pb_trans('page_builder.utm_targeting', 'UTM / Query Condition') }}</label>
+                            <input
+                                id="pb-meta-{{ selectedSchema.block.id }}-utm"
+                                type="text"
+                                class="pb-input"
+                                value="{{ selectedSchema.block.visibility.utm|default('') }}"
+                                placeholder="summer2026 / utm_source=linkedin"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-meta-section="visibility"
+                                data-meta-key="utm"
+                                data-action="change->liveux--page-builder--canvas#onMetaChange"
+                            />
+                        </div>
+                        <div class="pb-field">
+                            <label for="pb-meta-{{ selectedSchema.block.id }}-startAt">{{ pb_trans('page_builder.schedule_start', 'Schedule Start (YYYY-MM-DD)') }}</label>
+                            <input
+                                id="pb-meta-{{ selectedSchema.block.id }}-startAt"
+                                type="date"
+                                class="pb-input"
+                                value="{{ selectedSchema.block.schedule.startAt|default('')|slice(0, 10) }}"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-meta-section="schedule"
+                                data-meta-key="startAt"
+                                data-action="change->liveux--page-builder--canvas#onMetaChange"
+                            />
+                        </div>
+                        <div class="pb-field">
+                            <label for="pb-meta-{{ selectedSchema.block.id }}-endAt">{{ pb_trans('page_builder.schedule_end', 'Schedule End (YYYY-MM-DD)') }}</label>
+                            <input
+                                id="pb-meta-{{ selectedSchema.block.id }}-endAt"
+                                type="date"
+                                class="pb-input"
+                                value="{{ selectedSchema.block.schedule.endAt|default('')|slice(0, 10) }}"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-meta-section="schedule"
+                                data-meta-key="endAt"
+                                data-action="change->liveux--page-builder--canvas#onMetaChange"
+                            />
+                        </div>
+                        <div class="pb-field">
+                            <label for="pb-meta-{{ selectedSchema.block.id }}-note">{{ pb_trans('page_builder.editorial_note', 'Editorial Note') }}</label>
+                            <input
+                                id="pb-meta-{{ selectedSchema.block.id }}-note"
+                                type="text"
+                                class="pb-input"
+                                value="{{ selectedSchema.block.note|default('') }}"
+                                placeholder="{{ pb_trans('page_builder.editorial_note_placeholder', 'Internal team note...') }}"
+                                data-block-id="{{ selectedSchema.block.id }}"
+                                data-meta-section="note"
+                                data-meta-key="note"
+                                data-action="change->liveux--page-builder--canvas#onMetaChange"
+                            />
+                        </div>
+                    </div>
+                </details>
+            </aside>
+        {% endif %}
+    </div>
+
+    {% if editingMenuCode and this.menuBuilderAvailable %}
+        {% set modalExternalUrl = this.menuEditorUrl(editingMenuCode) %}
+        <link rel="stylesheet" href="{{ asset('@liveux/menu-builder-bundle/styles/menu_builder.css') }}">
+        <div
+            class="pb-menu-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="{{ pb_trans('page_builder.nav.modal_title', 'Menu Editor') }}"
+            data-action="liveux--menu-builder:saved->liveux--page-builder--canvas#onMenuBuilderSaved"
+        >
+            <div class="pb-menu-modal">
+                <div class="pb-menu-modal-head">
+                    <strong>☰ {{ pb_trans('page_builder.nav.modal_title', 'Menu Editor') }}: <code>{{ editingMenuCode }}</code></strong>
+                    <div class="pb-inline-actions">
+                        {% if modalExternalUrl %}
+                            <a href="{{ modalExternalUrl }}" target="_blank" rel="noopener noreferrer" class="pb-btn pb-studio-link-btn">
+                                ↗ {{ pb_trans('page_builder.nav.open_fullscreen', 'Open Full Screen') }}
+                            </a>
+                        {% endif %}
+                        <button type="button" class="pb-btn" data-action="live#action" data-live-action-param="closeMenuEditor">
+                            ✕ {{ pb_trans('page_builder.close', 'Close') }}
+                        </button>
+                    </div>
+                </div>
+                <div class="pb-menu-modal-body">
+                    <twig:LiveUX:MenuBuilder
+                        key="pb-menu-editor-{{ editingMenuCode }}"
+                        :code="editingMenuCode"
+                        :locale="locale != 'default' ? locale : null"
+                        :maxDepth="4"
+                        :showSkinSwitcher="false"
+                    />
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>

@@ -1,0 +1,42 @@
+{% set inEditor = is_editor|default(false) %}
+{% set parts = data.parts|default({d: 0, h: 0, m: 0, s: 0}) %}
+<section
+    data-pb-block-id="{{ block.id }}"
+    data-pb-block-type="{{ block.type }}"
+    class="pb-core-countdown"
+    {% if data.endsAtIso %}data-pb-countdown-end="{{ data.endsAtIso }}"{% endif %}
+    data-pb-countdown-hide="{{ (data.hideWhenExpired ?? true) ? '1' : '0' }}"
+>
+    <div class="pb-core-countdown-text">
+        {% if data.badge %}<span class="pb-pill">{{ data.badge }}</span>{% endif %}
+        {% if data.title %}<h3>{{ data.title }}</h3>{% endif %}
+        {% if data.subtitle %}<p>{{ data.subtitle }}</p>{% endif %}
+    </div>
+
+    {% if data.endsAtIso %}
+        <div class="pb-core-countdown-units" role="timer" {% if data.isExpired %}hidden{% endif %}>
+            {% for key, label in {
+                d: pb_trans('page_builder.countdown.days', 'Days'),
+                h: pb_trans('page_builder.countdown.hours', 'Hours'),
+                m: pb_trans('page_builder.countdown.minutes', 'Min'),
+                s: pb_trans('page_builder.countdown.seconds', 'Sec')
+            } %}
+                <div class="pb-cd-unit">
+                    <span class="pb-cd-num" data-pb-cd="{{ key }}">{{ '%02d'|format(parts[key]|default(0)) }}</span>
+                    <span class="pb-cd-label">{{ label }}</span>
+                </div>
+            {% endfor %}
+        </div>
+        <p class="pb-core-countdown-expired" data-pb-cd-expired {% if not data.isExpired %}hidden{% endif %}>{{ data.expiredMessage }}</p>
+    {% elseif inEditor %}
+        <div class="pb-muted">Set an end date &amp; time in the settings drawer.</div>
+    {% endif %}
+
+    {% if data.buttonLabel and data.buttonUrl %}
+        <a
+            href="{{ inEditor ? '#' : data.buttonUrl }}"
+            class="pb-btn pb-btn-primary"
+            {% if inEditor %}data-pb-editor-inert="1"{% endif %}
+        >{{ data.buttonLabel }} →</a>
+    {% endif %}
+</section>

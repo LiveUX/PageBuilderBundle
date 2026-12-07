@@ -1,0 +1,64 @@
+{% set listId = 'pb-picker-list-' ~ blockId ~ '-' ~ field %}
+{% set hasQuery = query|trim is not empty %}
+<div {{ attributes.defaults({class: 'pb-picker', 'data-controller': 'liveux--page-builder--entity-picker'}) }}>
+    {% set selected = this.selectedItems %}
+    {% if selected is not empty %}
+        <div class="pb-picker-chips">
+            {% for item in selected %}
+                <span class="pb-chip {{ item.missing ? 'pb-chip-missing' : '' }}" {% if item.missing %}title="Not found (deleted or inactive)"{% endif %}>
+                    <span class="pb-chip-label">{{ item.missing ? '⚠ ' : '' }}{{ item.label }}</span>
+                    <code>#{{ item.id }}</code>
+                    <button
+                        type="button"
+                        class="pb-chip-x"
+                        data-action="live#action"
+                        data-live-action-param="remove"
+                        data-live-item-id-param="{{ item.id }}"
+                        aria-label="{{ pb_trans('page_builder.picker.remove', 'Remove') }} {{ item.label }}"
+                    >✕</button>
+                </span>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <input
+        id="pb-picker-input-{{ blockId }}-{{ field }}"
+        type="search"
+        class="pb-input"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded="{{ hasQuery ? 'true' : 'false' }}"
+        aria-controls="{{ listId }}"
+        data-liveux--page-builder--entity-picker-target="input"
+        data-action="input->liveux--page-builder--entity-picker#onInput keydown->liveux--page-builder--entity-picker#onKeydown"
+        data-model="debounce(250)|query"
+        value="{{ query }}"
+        placeholder="{{ pb_trans('page_builder.picker.search', 'Search…') }}"
+        autocomplete="off"
+        aria-label="{{ pb_trans('page_builder.picker.search', 'Search…') }}"
+    />
+
+    {% if hasQuery %}
+        <div id="{{ listId }}" class="pb-picker-results" role="listbox">
+            {% for row in this.results %}
+                <button
+                    type="button"
+                    id="{{ listId }}-opt-{{ loop.index0 }}"
+                    role="option"
+                    aria-selected="false"
+                    class="pb-picker-option"
+                    data-liveux--page-builder--entity-picker-target="option"
+                    data-action="mouseenter->liveux--page-builder--entity-picker#onHoverOption live#action"
+                    data-live-action-param="select"
+                    data-live-item-id-param="{{ row.id }}"
+                >
+                    <span>{{ row.label }}</span>
+                    {% if row.hint %}<small>{{ row.hint }}</small>{% endif %}
+                    <code>#{{ row.id }}</code>
+                </button>
+            {% else %}
+                <div class="pb-picker-empty">{{ pb_trans('page_builder.picker.no_results', 'No matches found.') }}</div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>

@@ -1,0 +1,423 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LiveUX\PageBuilderBundle\Storage;
+
+use DateTimeImmutable;
+use Exception;
+use LiveUX\PageBuilderBundle\Contract\PageStorageInterface;
+use LiveUX\PageBuilderBundle\Exception\PageBuilderException;
+use LiveUX\PageBuilderBundle\Exception\PageConflictException;
+use LiveUX\PageBuilderBundle\Model\BlockInstance;
+use LiveUX\PageBuilderBundle\Model\PageDocument;
+use LiveUX\PageBuilderBundle\Model\PageKey;
+use LiveUX\PageBuilderBundle\Model\PageSchedule;
+use LiveUX\PageBuilderBundle\Model\Revision;
+
+/**
+ * Zero-database JSON file storage for quickstart, demos, and Git-versioned pages.
+ */
+final class JsonFileStorage implements PageStorageInterface
+{
+    public function __construct(
+        private readonly string $storageDir,
+        private readonly ?ReferenceExtractor $referenceExtractor = null,
+    ) {
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function load(PageKey $key): ?PageDocument
+    {
+        $file = $this->pageFilePath($key);
+        if (!is_file($file)) {
+            return null;
+        }
+
+        return $this->withPageLock($key, fn (): ?PageDocument => $this->loadUnlocked($key), false);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function saveDraft(PageKey $key, array $draftBlocks, ?int $expectedVersion = null, ?string $updatedBy = null, ?array $draftMeta = null): PageDocument
+    {
+        return $this->withPageLock($key, function () use ($key, $draftBlocks, $expectedVersion, $updatedBy, $draftMeta): PageDocument {
+            $base = $this->baseFor($key, $expectedVersion);
+            $doc = $base->withDraft($draftBlocks, $draftMeta, $base->version + 1, new DateTimeImmutable(), $updatedBy);
+            $this->writeJson($this->pageFilePath($key), $doc->toArray());
+
+            return $doc;
+        }, true);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function publish(
+        PageKey $key,
+        ?string $publishedBy = null,
+        string $note = '',
+        ?array $draftBlocks = null,
+        ?int $expectedVersion = null,
+        ?array $meta = null,
+        bool $keepDraft = false,
+    ): PageDocument {
+        return $this->withPageLock($key, function () use ($key, $publishedBy, $note, $draftBlocks, $expectedVersion, $meta, $keepDraft): PageDocument {
+            $base = $this->baseFor($key, $expectedVersion);
+            $now = new DateTimeImmutable();
+            $blocks = $draftBlocks ?? $base->draftBlocks;
+            $doc = $base->withPublished($blocks, $meta ?? $base->draftMeta, $base->version + 1, $now, $publishedBy, $keepDraft);
+
+            $this->writeJson($this->pageFilePath($key), $doc->toArray());
+            $this->appendRevision(new Revision(
+                id: 'rev_' . bin2hex(random_bytes(6)),
+                pageKey: $key,
+                version: $doc->version,
+                blocks: $blocks,
+                createdAt: $now,
+                createdBy: $publishedBy,
+                note: $note,
+            ));
+
+            return $doc;
+        }, true);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function saveSchedule(
+        PageKey $key,
+        ?PageSchedule $schedule,
+        ?int $expectedVersion = null,
+        ?string $updatedBy = null,
+        ?array $draftBlocks = null,
+        ?array $draftMeta = null,
+    ): PageDocument {
+        return $this->withPageLock($key, function () use ($key, $schedule, $expectedVersion, $updatedBy, $draftBlocks, $draftMeta): PageDocument {
+            $base = $this->baseFor($key, $expectedVersion);
+            $now = new DateTimeImmutable();
+            $nextVersion = $base->version + 1;
+            $effectiveBase = $draftBlocks !== null
+                ? $base->withDraft($draftBlocks, $draftMeta, $nextVersion, $now, $updatedBy)
+                : $base;
+            $doc = $effectiveBase->withSchedule($schedule, $nextVersion, $now, $updatedBy);
+            $this->writeJson($this->pageFilePath($key), $doc->toArray());
+
+            return $doc;
+        }, true);
+    }
+
+    public function delete(PageKey $key): void
+    {
+        $this->withPageLock($key, function () use ($key): void {
+            $pageFile = $this->pageFilePath($key);
+            if (is_file($pageFile)) {
+                @unlink($pageFile);
+            }
+            $revFile = $this->revisionFilePath($key);
+            if (is_file($revFile)) {
+                @unlink($revFile);
+            }
+        }, true);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function listRevisions(PageKey $key, int $limit = 20, bool $includeBlocks = true): array
+    {
+        $file = $this->revisionFilePath($key);
+        if (!is_file($file)) {
+            return [];
+        }
+
+        return $this->withPageLock($key, function () use ($file, $key, $limit, $includeBlocks): array {
+            if (!is_file($file)) {
+                return [];
+            }
+            $rawJson = @file_get_contents($file);
+            if (!is_string($rawJson)) {
+                return [];
+            }
+            $decoded = json_decode($rawJson, true);
+            if (!is_array($decoded)) {
+                return [];
+            }
+
+            $revisions = [];
+            foreach (array_slice($decoded, 0, max(1, $limit)) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $blocks = [];
+                if ($includeBlocks) {
+                    foreach (is_array($row['blocks'] ?? null) ? $row['blocks'] : [] as $bRaw) {
+                        if (is_array($bRaw)) {
+                            $blocks[] = BlockInstance::fromArray($bRaw);
+                        }
+                    }
+                }
+                try {
+                    $createdAt = new DateTimeImmutable((string) ($row['createdAt'] ?? 'now'));
+                } catch (\Throwable) {
+                    $createdAt = new DateTimeImmutable();
+                }
+                $revisions[] = new Revision(
+                    id: (string) ($row['id'] ?? ''),
+                    pageKey: $key,
+                    version: (int) ($row['version'] ?? 1),
+                    blocks: $blocks,
+                    createdAt: $createdAt,
+                    createdBy: is_string($row['createdBy'] ?? null) ? $row['createdBy'] : null,
+                    note: (string) ($row['note'] ?? ''),
+                );
+            }
+
+            return $revisions;
+        }, false);
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function restoreRevision(PageKey $key, string $revisionId, ?string $restoredBy = null, ?int $expectedVersion = null): PageDocument
+    {
+        foreach ($this->listRevisions($key, 100) as $rev) {
+            if ($rev->id === $revisionId) {
+                return $this->saveDraft($key, $rev->blocks, $expectedVersion, $restoredBy);
+            }
+        }
+
+        throw new PageBuilderException(sprintf('Revision "%s" not found for page "%s".', $revisionId, $key->toString()));
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function listPages(): array
+    {
+        $pagesDir = $this->storageDir . '/pages';
+        if (!is_dir($pagesDir)) {
+            return [];
+        }
+
+        $keys = [];
+        foreach (scandir($pagesDir) ?: [] as $file) {
+            if (!str_ends_with($file, '.json')) {
+                continue;
+            }
+            $decoded = $this->readLockedJsonFile($pagesDir . '/' . $file);
+            if (is_array($decoded) && is_string($decoded['key'] ?? null)) {
+                $keys[] = PageKey::fromString($decoded['key']);
+            }
+        }
+
+        usort($keys, static fn (PageKey $a, PageKey $b): int => strcmp($a->toString(), $b->toString()));
+
+        return $keys;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function findUsages(string $refType, string $refId, bool $prefixMatch = false): array
+    {
+        $pagesDir = $this->storageDir . '/pages';
+        if ($this->referenceExtractor === null || !is_dir($pagesDir)) {
+            return [];
+        }
+
+        $base = rtrim($refId, '/');
+        if ($prefixMatch && $base === '') {
+            return [];
+        }
+        $prefix = $base . '/';
+        $matches = [];
+        foreach (scandir($pagesDir) ?: [] as $file) {
+            if (!str_ends_with($file, '.json')) {
+                continue;
+            }
+            $decoded = $this->readLockedJsonFile($pagesDir . '/' . $file);
+            if (!is_array($decoded) || !is_string($decoded['key'] ?? null)) {
+                continue;
+            }
+            $doc = PageDocument::fromArray($decoded);
+            foreach ($this->referenceExtractor->extractDocument($doc) as $usage) {
+                if ($usage->refType !== $refType) {
+                    continue;
+                }
+                if ($prefixMatch) {
+                    if ($usage->refId === $base || str_starts_with($usage->refId, $prefix)) {
+                        $matches[] = $usage;
+                    }
+                } elseif ($usage->refId === $refId) {
+                    $matches[] = $usage;
+                }
+            }
+        }
+
+        return $matches;
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function loadUnlocked(PageKey $key): ?PageDocument
+    {
+        $file = $this->pageFilePath($key);
+        if (!is_file($file)) {
+            return null;
+        }
+
+        $raw = file_get_contents($file);
+        if (!is_string($raw)) {
+            return null;
+        }
+
+        $decoded = json_decode($raw, true);
+
+        return is_array($decoded) ? PageDocument::fromArray($decoded) : null;
+    }
+
+    /**
+     * @template T
+     *
+     * @param callable(): T $callback
+     *
+     * @return T
+     */
+    private function withPageLock(PageKey $key, callable $callback, bool $exclusive): mixed
+    {
+        $lockDir = $this->storageDir . '/locks';
+        if (!is_dir($lockDir) && !@mkdir($lockDir, 0775, true) && !is_dir($lockDir)) {
+            if ($exclusive) {
+                throw new PageBuilderException(sprintf('Unable to create lock directory "%s".', $lockDir));
+            }
+
+            return $callback();
+        }
+
+        $fp = @fopen($lockDir . '/' . sha1($key->toString()) . '.lock', 'c');
+        if ($fp === false) {
+            if ($exclusive) {
+                throw new PageBuilderException(sprintf('Unable to acquire lock handle for page "%s".', $key->toString()));
+            }
+
+            return $callback();
+        }
+
+        try {
+            if (!flock($fp, $exclusive ? LOCK_EX : LOCK_SH)) {
+                if ($exclusive) {
+                    throw new PageBuilderException(sprintf('Unable to acquire lock for page "%s".', $key->toString()));
+                }
+
+                return $callback();
+            }
+
+            return $callback();
+        } finally {
+            flock($fp, LOCK_UN);
+            fclose($fp);
+        }
+    }
+
+    /**
+     * @return array<mixed>|null
+     */
+    private function readLockedJsonFile(string $path): ?array
+    {
+        $fp = @fopen($path, 'rb');
+        if ($fp === false) {
+            return null;
+        }
+
+        try {
+            flock($fp, LOCK_SH);
+            $raw = stream_get_contents($fp);
+            if (!is_string($raw) || $raw === '') {
+                return null;
+            }
+            $decoded = json_decode($raw, true);
+
+            return is_array($decoded) ? $decoded : null;
+        } finally {
+            flock($fp, LOCK_UN);
+            fclose($fp);
+        }
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function baseFor(PageKey $key, ?int $expectedVersion): PageDocument
+    {
+        $existing = $this->loadUnlocked($key);
+        $actualVersion = $existing?->version ?? 0;
+        if ($expectedVersion !== null && $actualVersion !== $expectedVersion) {
+            throw new PageConflictException($key->toString(), $expectedVersion, $actualVersion);
+        }
+
+        return $existing ?? PageDocument::blank($key);
+    }
+
+    private function pageFilePath(PageKey $key): string
+    {
+        return $this->storageDir . '/pages/' . sha1($key->toString()) . '.json';
+    }
+
+    private function revisionFilePath(PageKey $key): string
+    {
+        return $this->storageDir . '/revisions/' . sha1($key->toString()) . '.json';
+    }
+
+    private function appendRevision(Revision $revision): void
+    {
+        $file = $this->revisionFilePath($revision->pageKey);
+        $existing = is_file($file) ? json_decode((string) file_get_contents($file), true) : [];
+        if (!is_array($existing)) {
+            $existing = [];
+        }
+
+        array_unshift($existing, [
+            'id' => $revision->id,
+            'version' => $revision->version,
+            'blocks' => array_map(static fn (BlockInstance $b): array => $b->toArray(), $revision->blocks),
+            'createdAt' => $revision->createdAt->format(DateTimeImmutable::ATOM),
+            'createdBy' => $revision->createdBy,
+            'note' => $revision->note,
+        ]);
+
+        $this->writeJson($file, array_slice($existing, 0, 50));
+    }
+
+    /**
+     * @param array<string, mixed>|list<mixed> $data
+     */
+    private function writeJson(string $path, array $data): void
+    {
+        $dir = dirname($path);
+        if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
+            throw new PageBuilderException(sprintf('Unable to create storage directory "%s".', $dir));
+        }
+
+        $encoded = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $tmp = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        if (file_put_contents($tmp, $encoded, LOCK_EX) === false) {
+            throw new PageBuilderException(sprintf('Unable to write temporary file "%s".', $tmp));
+        }
+        @chmod($tmp, 0640);
+
+        if (!@rename($tmp, $path)) {
+            @unlink($tmp);
+            if (file_put_contents($path, $encoded, LOCK_EX) === false) {
+                throw new PageBuilderException(sprintf('Unable to write storage file "%s".', $path));
+            }
+            @chmod($path, 0640);
+        }
+    }
+}

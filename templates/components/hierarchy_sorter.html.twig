@@ -1,0 +1,160 @@
+<div
+    {{ attributes.defaults({
+        'data-controller': 'liveux--page-builder--hierarchy-sorter',
+        'data-prompt-cover': pb_trans('page_builder.prompt_cover_url', 'Cover image URL or path:'),
+        'class': 'pb-root pb-hierarchy-wrap',
+    }) }}
+>
+    {% set meta = this.providerMeta %}
+    {% set nodes = this.nodes %}
+    {% set breadcrumbs = this.breadcrumbs %}
+    {% set customCardTemplate = this.cardTemplate %}
+    {% set isFiltered = search|trim is not empty or onlyVisible %}
+
+    <div class="pb-crumb-bar">
+        <div class="pb-crumb-path">
+            <button
+                type="button"
+                class="pb-crumb-link"
+                data-action="live#action"
+                data-live-action-param="goToParent"
+                data-live-parent-id-param=""
+            >
+                {{ meta ? meta.label : 'Categories' }}
+            </button>
+            {% for crumb in breadcrumbs %}
+                <span class="pb-muted">/</span>
+                <button
+                    type="button"
+                    class="pb-crumb-link"
+                    data-action="live#action"
+                    data-live-action-param="goToParent"
+                    data-live-parent-id-param="{{ crumb.id ?? '' }}"
+                >
+                    {{ crumb.title }}
+                </button>
+            {% endfor %}
+            <span class="pb-pill">{{ nodes|length }} items</span>
+        </div>
+
+        <div class="pb-toolbar-group">
+            <input
+                type="search"
+                class="pb-input"
+                placeholder="{{ pb_trans('page_builder.hierarchy.search', 'Search...') }}"
+                aria-label="{{ pb_trans('page_builder.hierarchy.search', 'Search...') }}"
+                data-model="debounce(250)|search"
+                value="{{ search }}"
+            />
+            <label class="pb-check-label">
+                <input type="checkbox" data-model="onlyVisible" {% if onlyVisible %}checked{% endif %} />
+                <span>{{ pb_trans('page_builder.hierarchy.only_visible', 'Visible only') }}</span>
+            </label>
+            <button
+                type="button"
+                class="pb-btn pb-bulk-btn"
+                hidden
+                data-liveux--page-builder--hierarchy-sorter-target="bulkShow"
+                data-action="click->liveux--page-builder--hierarchy-sorter#bulkShow"
+            >
+                {{ pb_trans('page_builder.hierarchy.show_selected', 'Show Selected') }}
+            </button>
+            <button
+                type="button"
+                class="pb-btn pb-bulk-btn"
+                hidden
+                data-liveux--page-builder--hierarchy-sorter-target="bulkHide"
+                data-action="click->liveux--page-builder--hierarchy-sorter#bulkHide"
+            >
+                {{ pb_trans('page_builder.hierarchy.hide_selected', 'Hide Selected') }}
+            </button>
+        </div>
+    </div>
+
+    {% if flashMessage %}
+        <div class="pb-flash">{{ flashMessage }}</div>
+    {% endif %}
+
+    {% if nodes is empty %}
+        <div class="pb-empty">No items found at this level.</div>
+    {% else %}
+        <div class="pb-vcat-grid" data-liveux--page-builder--hierarchy-sorter-target="grid">
+            {% for node in nodes %}
+                <div
+                    class="pb-vcat-card {{ not node.visible ? 'pb-off' : '' }}"
+                    draggable="{{ isFiltered ? 'false' : 'true' }}"
+                    data-can-drag="{{ isFiltered ? '0' : '1' }}"
+                    data-node-id="{{ node.id }}"
+                    data-liveux--page-builder--hierarchy-sorter-target="card"
+                    data-action="dragstart->liveux--page-builder--hierarchy-sorter#onDragStart dragover->liveux--page-builder--hierarchy-sorter#onDragOver dragleave->liveux--page-builder--hierarchy-sorter#onDragLeave drop->liveux--page-builder--hierarchy-sorter#onDrop dragend->liveux--page-builder--hierarchy-sorter#onDragEnd"
+                >
+                    {% if customCardTemplate %}
+                        {{ include(customCardTemplate, { node: node, index: loop.index, meta: meta }) }}
+                    {% else %}
+                        {% set nodeImgUrl = node.imageUrl ? pb_image_url(node.imageUrl, 'card') : null %}
+                        <div class="pb-vcat-stage">
+                            <span class="pb-vcat-num">#{{ loop.index }}</span>
+                            <input
+                                type="checkbox"
+                                class="pb-vcat-select"
+                                data-node-id="{{ node.id }}"
+                                data-action="change->liveux--page-builder--hierarchy-sorter#onSelectChange"
+                                title="Select for bulk action"
+                                aria-label="Select {{ node.title }}"
+                            />
+                            {% if nodeImgUrl %}
+                                <img src="{{ nodeImgUrl }}" alt="{{ node.title }}" loading="lazy" />
+                            {% else %}
+                                <span class="pb-placeholder-icon">◫</span>
+                            {% endif %}
+                            {% if meta and meta.supportsCoverEdit %}
+                                <button
+                                    type="button"
+                                    class="pb-vcat-cover-btn"
+                                    data-node-id="{{ node.id }}"
+                                    data-action="click->liveux--page-builder--hierarchy-sorter#editCover"
+                                >
+                                    {{ pb_trans('page_builder.hierarchy.change_cover', 'Change Cover') }}
+                                </button>
+                            {% endif %}
+                        </div>
+                        <div class="pb-vcat-body">
+                            <div>
+                                <div class="pb-vcat-title">{{ node.title }}</div>
+                                {% if node.subtitle %}
+                                    <div class="pb-vcat-sub">{{ node.subtitle }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="pb-vcat-actions">
+                                <label class="pb-check-label">
+                                    <input
+                                        type="checkbox"
+                                        {% if node.visible %}checked{% endif %}
+                                        data-action="live#action"
+                                        data-live-action-param="toggleVisibility"
+                                        data-live-node-id-param="{{ node.id }}"
+                                        data-live-visible-param="{{ node.visible ? '0' : '1' }}"
+                                    />
+                                    <span>Visible</span>
+                                </label>
+                                {% if node.childrenCount > 0 %}
+                                    <button
+                                        type="button"
+                                        class="pb-sub-btn"
+                                        data-action="live#action"
+                                        data-live-action-param="drillInto"
+                                        data-live-node-id-param="{{ node.id }}"
+                                    >
+                                        Sub ({{ node.childrenCount }}) →
+                                    </button>
+                                {% else %}
+                                    <span class="pb-grip-hint">{{ isFiltered ? 'Filtered' : '⋮⋮ Drag' }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>

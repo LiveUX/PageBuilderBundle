@@ -1,0 +1,21 @@
+{% set inEditor = is_editor|default(false) %}
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-features pb-features-{{ data.variant|default('cards') }}">
+    {% if data.title or data.subtitle %}
+        <div class="pb-core-section-head">
+            {% if data.title %}<h3>{{ data.title }}</h3>{% endif %}
+            {% if data.subtitle %}<p>{{ data.subtitle }}</p>{% endif %}
+        </div>
+    {% endif %}
+    <div class="pb-core-features-grid pb-cols-{{ data.columns|default('4') }}">
+        {% for item in data.items|default([]) %}
+            {% set isLink = item.url and not inEditor %}
+            {% if isLink %}<a href="{{ item.url }}" class="pb-core-feature">{% else %}<div class="pb-core-feature">{% endif %}
+                {% if item.icon %}<span class="pb-core-feature-icon" aria-hidden="true">{{ item.icon }}</span>{% endif %}
+                <div class="pb-core-feature-body">
+                    <strong>{{ item.title }}</strong>
+                    {% if item.text %}<span>{{ item.text }}</span>{% endif %}
+                </div>
+            {% if isLink %}</a>{% else %}</div>{% endif %}
+        {% endfor %}
+    </div>
+</section>

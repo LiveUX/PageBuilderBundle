@@ -1,0 +1,57 @@
+{% if is_editor|default(false) %}
+    {% set splitB = data.splitPercent ?? 50 %}
+    {% set splitA = 100 - splitB %}
+    {% set variantDefs = slot_definitions|default({'a': 'Variant A (Control)', 'b': 'Variant B (Challenger)'}) %}
+    <section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-ab-editor">
+        <div class="pb-ab-editor-head">
+            <strong>🧪 {{ pb_trans('page_builder.blocks.core_ab_test', 'A/B Test Experiment') }}: <code>{{ data.experimentKey }}</code></strong>
+            <span class="pb-pill">
+                {% if data.forceVariant == 'a' %}100% A
+                {% elseif data.forceVariant == 'b' %}100% B
+                {% else %}A {{ splitA }}% / B {{ splitB }}%{% endif %}
+            </span>
+        </div>
+        <div class="pb-ab-editor-grid">
+            {% for slotName, slotLabel in variantDefs %}
+                {% set slotHtml = slots[slotName]|default('') %}
+                <div class="pb-slot pb-slot-editable" data-slot="{{ slotName }}">
+                    <div class="pb-slot-header"><span>{{ slotLabel }}</span></div>
+                    {% if slotHtml is not empty %}
+                        <div class="pb-slot-items">{{ slotHtml|raw }}</div>
+                    {% else %}
+                        <div class="pb-slot-empty">{{ pb_trans('page_builder.ab.empty_variant', 'Drop or add blocks for this variant') }}</div>
+                    {% endif %}
+                    {% if slot_allowed_blocks|default([]) is not empty %}
+                        <div class="pb-slot-adder">
+                            <select
+                                class="pb-slot-add-select"
+                                aria-label="Add block to {{ slotLabel }}"
+                                data-parent-id="{{ block.id }}"
+                                data-slot-name="{{ slotName }}"
+                                data-action="change->liveux--page-builder--canvas#onSlotAddBlock"
+                            >
+                                <option value="">+ {{ slotLabel }}…</option>
+                                {% for item in slot_allowed_blocks %}
+                                    <option value="{{ item.type }}">{{ pb_block_label(item.type, item.label) }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% else %}
+    {% set chosen = data.activeVariant|default('a') %}
+    {% set chosenHtml = slots[chosen]|default('')|trim %}
+    {% if chosenHtml is not empty %}
+        <div
+            data-pb-block-id="{{ block.id }}"
+            data-pb-block-type="{{ block.type }}"
+            data-pb-exp="{{ data.experimentKey }}"
+            data-pb-variant="{{ chosen }}"
+        >
+            {{ chosenHtml|raw }}
+        </div>
+    {% endif %}
+{% endif %}

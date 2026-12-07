@@ -1,0 +1,73 @@
+{% macro render_items(items, is_editor, show_badges, depth) %}
+    {% if items is not empty %}
+        <ul class="pb-nav-list pb-nav-depth-{{ depth }}">
+            {% for item in items %}
+                {% set visClasses = (item.hideOnMobile|default(false) ? ' pb-hide-mobile' : '') ~ (item.hideOnDesktop|default(false) ? ' pb-hide-desktop' : '') %}
+                {% if item.type == 'divider' %}
+                    <li class="pb-nav-divider{{ visClasses }}" role="separator" aria-hidden="true"></li>
+                {% else %}
+                    {% set is_active = (not is_editor) and (item.type != 'heading') and liveux_menu_is_active(item) %}
+                    <li class="pb-nav-item{% if is_active %} is-active{% endif %}{% if item.children is not empty %} has-children{% endif %}{% if item.cssClass %} {{ item.cssClass }}{% endif %}{{ visClasses }}">
+                        {% if item.type == 'heading' %}
+                            <span class="pb-nav-group-heading">
+                                {% if item.icon %}{{ liveux_menu_icon(item.icon) }}{% endif %}
+                                <span class="pb-nav-label">{{ item.label }}</span>
+                            </span>
+                        {% else %}
+                            {% set rawRel = item.attributes.rel|default('') %}
+                            {% set relTokens = rawRel is not empty ? rawRel|split(' ') : [] %}
+                            {% if (not is_editor) and item.target == '_blank' %}
+                                {% if 'noopener' not in relTokens %}{% set relTokens = relTokens|merge(['noopener']) %}{% endif %}
+                                {% if 'noreferrer' not in relTokens %}{% set relTokens = relTokens|merge(['noreferrer']) %}{% endif %}
+                            {% endif %}
+                            {% set mergedRel = relTokens|filter(v => v != '')|join(' ') %}
+                            <a
+                                href="{{ is_editor ? '#' : (item.url ?: '#') }}"
+                                class="pb-nav-link"
+                                {% if not is_editor and item.target == '_blank' %}target="_blank"{% endif %}
+                                {% if mergedRel is not empty %}rel="{{ mergedRel }}"{% endif %}
+                                {% if item.attributes.title|default('') is not empty %}title="{{ item.attributes.title }}"{% endif %}
+                                {% if is_active %}aria-current="page"{% endif %}
+                                {% if is_editor %}data-pb-editor-inert="1"{% endif %}
+                            >
+                                {% if item.icon %}{{ liveux_menu_icon(item.icon) }}{% endif %}
+                                <span class="pb-nav-label">{{ item.label }}</span>
+                                {% if show_badges and item.badge %}
+                                    {% set badgeVariant = item.badgeVariant|default('new') %}
+                                    {% set safeBadgeVariant = badgeVariant matches '/^[a-z0-9_-]{1,24}$/' ? badgeVariant : 'new' %}
+                                    <span class="pb-nav-badge pb-nav-badge-{{ safeBadgeVariant }}">{{ item.badge }}</span>
+                                {% endif %}
+                            </a>
+                        {% endif %}
+                        {% if item.children is not empty %}
+                            {{ _self.render_items(item.children, is_editor, show_badges, depth + 1) }}
+                        {% endif %}
+                    </li>
+                {% endif %}
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endmacro %}
+
+<nav
+    data-pb-block-id="{{ block.id }}"
+    data-pb-block-type="{{ block.type }}"
+    class="pb-core-navigation pb-nav-layout-{{ data.layout|default('horizontal') }}"
+    aria-label="{{ data.title ?: (data.menuCode ?: pb_trans('page_builder.blocks.core_navigation', 'Navigation Menu')) }}"
+>
+    {% if data.title %}
+        <h3 class="pb-nav-heading">{{ data.title }}</h3>
+    {% endif %}
+
+    {% if data.items is not empty %}
+        {{ _self.render_items(data.items, is_editor|default(false), (data.showBadges ?? true), 1) }}
+    {% elseif is_editor|default(false) %}
+        <div class="pb-nav-empty">
+            {% if data.menuCode %}
+                {{ pb_trans('page_builder.nav.empty_items', 'Menu "%code%" has no visible items.', {'%code%': data.menuCode}) }}
+            {% else %}
+                {{ pb_trans('page_builder.nav.select_hint', 'Select a MenuBuilder menu from the block settings panel.') }}
+            {% endif %}
+        </div>
+    {% endif %}
+</nav>

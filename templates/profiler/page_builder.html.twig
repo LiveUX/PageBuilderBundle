@@ -1,0 +1,133 @@
+{% extends '@WebProfiler/Profiler/layout.html.twig' %}
+
+{% block toolbar %}
+    {% set icon %}
+        <span class="sf-toolbar-value">PB</span>
+        {% if collector.renderedCount > 0 %}
+            <span class="sf-toolbar-label">{{ collector.renderedCount }} · {{ collector.totalRenderMs }} ms</span>
+        {% endif %}
+    {% endset %}
+    {% set text %}
+        <div class="sf-toolbar-info-piece">
+            <b>LiveUX PageBuilder</b>
+            <span>v{{ collector.version }}</span>
+        </div>
+        <div class="sf-toolbar-info-piece">
+            <b>Rendered Blocks</b>
+            <span>{{ collector.renderedCount }} ({{ collector.totalRenderMs }} ms)</span>
+        </div>
+        <div class="sf-toolbar-info-piece">
+            <b>Cache Hits</b>
+            <span>{{ collector.cacheHits }} / {{ collector.renderedCount }}</span>
+        </div>
+        <div class="sf-toolbar-info-piece">
+            <b>Registered Blocks</b>
+            <span>{{ collector.blocksCount }}</span>
+        </div>
+    {% endset %}
+    {{ include('@WebProfiler/Profiler/toolbar_item.html.twig', { link: profiler_url }) }}
+{% endblock %}
+
+{% block menu %}
+    <span class="label">
+        <strong>PageBuilder</strong>
+        <span class="count"><span>{{ collector.renderedCount }}</span></span>
+    </span>
+{% endblock %}
+
+{% block panel %}
+    <h2>LiveUX PageBuilderBundle v{{ collector.version }}</h2>
+
+    <div class="metrics">
+        <div class="metric">
+            <span class="value">{{ collector.renderedCount }}</span>
+            <span class="label">Rendered Blocks</span>
+        </div>
+        <div class="metric">
+            <span class="value">{{ collector.totalRenderMs }} <span class="unit">ms</span></span>
+            <span class="label">Total Render Time</span>
+        </div>
+        <div class="metric">
+            <span class="value">{{ collector.cacheHits }}</span>
+            <span class="label">Fragment Cache Hits</span>
+        </div>
+        <div class="metric">
+            <span class="value">{{ collector.blocksCount }}</span>
+            <span class="label">Registered Blocks</span>
+        </div>
+    </div>
+
+    <h3>Blocks Rendered in This Request ({{ collector.renderedCount }})</h3>
+    {% if collector.renderMetrics is empty %}
+        <div class="empty"><p>No PageBuilder blocks were rendered during this request.</p></div>
+    {% else %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Page Key</th>
+                    <th>Block Type</th>
+                    <th>Block ID</th>
+                    <th>Mode</th>
+                    <th>Cache</th>
+                    <th>Duration</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for metric in collector.renderMetrics %}
+                    <tr>
+                        <td><code>{{ metric.page }}</code></td>
+                        <td><code>{{ metric.blockType }}</code></td>
+                        <td><code>{{ metric.blockId }}</code></td>
+                        <td>{{ metric.isEditor ? 'Editor' : 'Storefront' }}</td>
+                        <td>{{ metric.cacheHit ? 'HIT' : 'MISS' }}</td>
+                        <td>{{ metric.durationMs }} ms</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    {% if collector.renderedPages is not empty %}
+        <h3>Rendered Pages ({{ collector.renderedPages|length }})</h3>
+        <ul>
+            {% for pageKey in collector.renderedPages %}
+                <li><code>{{ pageKey }}</code></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    {% if collector.hierarchyProviders is not empty %}
+        <h3>Hierarchy Providers ({{ collector.hierarchyProviders|length }})</h3>
+        <ul>
+            {% for providerAlias, providerMeta in collector.hierarchyProviders %}
+                <li><code>{{ providerAlias }}</code> — {{ providerMeta.label|default(providerAlias) }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    {% if collector.blocks is not empty %}
+        <h3>Registered Blocks ({{ collector.blocksCount }})</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Type</th>
+                    <th>Label</th>
+                    <th>Group</th>
+                    <th>Schema</th>
+                    <th>Slots</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for block in collector.blocks %}
+                    <tr>
+                        <td><code>{{ block.type }}</code></td>
+                        <td>{{ block.label }}</td>
+                        <td>{{ block.group }}</td>
+                        <td>v{{ block.schemaVersion }}</td>
+                        <td>{{ block.allowInSlots ? 'Yes' : 'No' }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+{% endblock %}

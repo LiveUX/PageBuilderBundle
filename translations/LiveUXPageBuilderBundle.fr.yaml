@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 'Enregistrer le brouillon'
+    publish: Publier
+    outline: Calques
+    settings: Paramètres
+    add_block: 'Ajouter un bloc'
+    auditor: 'Auditeur de page'
+    empty_canvas: 'Aucune section pour le moment. Ajoutez votre premier bloc depuis la bibliothèque.'
+    undo: Annuler
+    unsaved: 'Non enregistré'
+    history: Historique
+    json: JSON
+    layer_tree: 'Arbre des calques'
+    block_library: 'Bibliothèque de blocs'
+    columns_slots: 'Colonnes / Emplacements'
+    visibility_schedule: 'Visibilité, Planification & Note'
+    restore: Restaurer
+    close: Fermer
+    hierarchy:
+        search: Rechercher...
+        only_visible: 'Visibles uniquement'
+        show_selected: 'Afficher la sélection'
+        hide_selected: 'Masquer la sélection'
+        change_cover: 'Changer la couverture'
+    countdown:
+        days: Jours
+        hours: Heures
+        minutes: Min
+        seconds: Sec
+    video:
+        play: 'Lire la vidéo'
+    picker:
+        search: Rechercher…
+        no_results: 'Aucun résultat.'
+        remove: Retirer
+    seo: SEO
+    seo_settings: 'SEO de la page & partage social'
+    seo_title: 'Méta titre'
+    seo_title_placeholder: 'Balise <title> et og:title personnalisée'
+    seo_description: 'Méta description'
+    seo_description_placeholder: 'Résumé concis pour les moteurs de recherche (120–160 caractères)'
+    seo_og_image: 'Image de partage social (og:image)'
+    seo_noindex: 'Masquer aux moteurs de recherche (noindex, nofollow)'
+    schedule: Planifier
+    scheduled_publish: 'Publication planifiée'
+    publish_at: 'Publier le'
+    schedule_btn: 'Planifier la publication'
+    cancel_schedule: 'Annuler la planification'
+    schedule_hint: 'Fige le brouillon actuel et le met en ligne automatiquement à la date choisie.'
+    preview_link: 'Lien d’aperçu'
+    preview_link_ready: 'Lien d’aperçu partageable du brouillon'
+    copy_url: 'Copier l’URL'
+    copied: 'Copié !'
+    open_preview: 'Ouvrir l’aperçu'
+    copy_page: Copier
+    copy_page_title: 'Copier la page vers un autre code / langue / thème'
+    target_code: 'Code de la page cible'
+    target_locale: 'Langue cible'
+    target_theme: 'Thème cible'
+    copy_page_btn: 'Créer une copie'
+    saved_sections: 'Sections enregistrées'
+    save_as_section: 'Enregistrer comme section réutilisable'
+    save_section_prompt: 'Nom de la section :'
+    delete_section: 'Supprimer la section enregistrée'
+    pick_image: 'Choisir une image'
+    compare: Comparer
+    diff_title: 'Modifications depuis la v%version%'
+    diff_none: 'Aucune différence avec le brouillon actuel.'
+    diff_added: Ajouté
+    diff_removed: Supprimé
+    diff_changed: Modifié
+    diff_moved: Déplacé
+    audience_role: 'Audience / Rôle'
+    utm_targeting: 'Condition UTM / Requête'
+    form:
+        routes_hint: 'Importez @LiveUXPageBuilderBundle/config/routes_public.php pour activer les envois.'
+        submit_error: 'Impossible d’envoyer le formulaire. Veuillez réessayer.'
+    ab:
+        empty_variant: 'Ajoutez des blocs pour cette variante'
+    groups:
+        hero_banners: 'Hero et bannières'
+        layout: 'Mise en page'
+        conversion: Conversion
+        content: Contenu
+        trust_social_proof: 'Confiance et preuve sociale'
+        interactive: Interactif
+    blocks:
+        core_announcement: 'Bandeau d’annonce'
+        core_hero_slider: 'Carrousel Hero'
+        core_image_banner: 'Bannière image'
+        core_columns: 'Conteneur en colonnes'
+        core_spacer: 'Espacement / Séparateur'
+        core_cta: 'Bandeau d’appel à l’action'
+        core_countdown: 'Compte à rebours'
+        core_rich_text: 'Texte enrichi / Bloc SEO'
+        core_faq: 'Accordéon FAQ'
+        core_video: 'Intégration vidéo'
+        core_raw_html: 'HTML personnalisé'
+        core_feature_grid: 'Grille d’avantages'
+        core_testimonials: Témoignages
+        core_logo_cloud: 'Mur de logos'
+        core_form: 'Formulaire de contact'
+        core_ab_test: 'Test A/B'
+        core_navigation: 'Menu de navigation'
+    page: Page
+    unsaved_hint: 'Vous avez des modifications non enregistrées'
+    issue: alerte
+    issues: alertes
+    undo_hint: 'Annuler la dernière modification (Ctrl+Z)'
+    viewport: Aperçu
+    desktop: Bureau
+    tablet: Tablette
+    mobile: Mobile
+    save_draft_hint: 'Enregistrer le brouillon (Ctrl+S)'
+    no_revisions: 'Aucune révision publiée pour le moment. Cliquez sur Publier pour créer le premier instantané.'
+    json_io: 'Export / Import JSON'
+    import_json: 'Importer JSON'
+    auto_fix: 'Correction auto'
+    move_up: Monter
+    move_down: Descendre
+    duplicate: Dupliquer
+    toggle_visibility: 'Basculer la visibilité'
+    toggle_lock: 'Verrouiller / Déverrouiller'
+    delete: Supprimer
+    show_on_desktop: 'Afficher sur ordinateur'
+    show_on_mobile: 'Afficher sur mobile'
+    schedule_start: 'Date de début (AAAA-MM-JJ)'
+    schedule_end: 'Date de fin (AAAA-MM-JJ)'
+    editorial_note: 'Note éditoriale'
+    editorial_note_placeholder: 'Note interne de l’équipe...'
+    flash:
+        undone: 'Dernière modification annulée.'
+        block_added: 'Bloc « %label% » ajouté.'
+        slot_block_added: '« %label% » ajouté à %slot%.'
+        block_duplicated: 'Bloc dupliqué.'
+        item_added: 'Élément ajouté.'
+        json_imported: '%count% blocs importés depuis JSON.'
+        autofix_applied: 'Correction automatique appliquée.'
+        draft_saved: 'Brouillon enregistré (v%version%).'
+        published: 'Page publiée en v%version% !'
+        revision_restored: 'Révision restaurée dans le brouillon (v%version%).'
+    nav:
+        edit_inline: 'Modifier le menu ici'
+        open_fullscreen: 'Ouvrir en plein écran'
+        quick_create_title: 'Créer un menu'
+        quick_create_placeholder: 'ex. Liens pied de page'
+        create_and_edit: 'Créer et modifier'
+        modal_title: 'Éditeur de menu'
+        flash_created: 'Menu « %name% » créé. Ajoutez vos liens ci-dessous.'
+        flash_saved: 'Menu « %code% » enregistré et canevas mis à jour.'
+        source_label: 'Pages PageBuilder'
+        menu: Menu
+        select_menu: '— Sélectionner un menu —'
+        heading: 'Titre (facultatif)'
+        layout: Disposition
+        layout_horizontal: 'Barre horizontale'
+        layout_vertical: 'Liste verticale'
+        layout_pills: Pilules
+        layout_footer_columns: 'Colonnes de pied de page'
+        max_depth: 'Profondeur max'
+        show_badges: 'Afficher les badges'
+        empty_items: 'Le menu « %code% » ne contient aucun élément visible.'
+        select_hint: 'Sélectionnez un menu MenuBuilder dans le panneau des paramètres.'
+        audit_not_selected: 'Aucun menu n’est sélectionné dans le bloc Menu de navigation.'
+        audit_not_allowed: 'Le menu « %code% » n’est pas autorisé dans liveux_page_builder.menu_builder.allowed_menus.'
+        audit_missing: 'Le menu MenuBuilder référencé « %code% » est introuvable.'
+        audit_empty: 'Le menu MenuBuilder référencé « %code% » est vide.'
+        create_error: 'Impossible de créer le menu. Veuillez réessayer.'
+    block_descriptions:
+        core_announcement: 'Bandeau d’annonce fin en haut de page avec lien facultatif.'
+        core_hero_slider: 'Carrousel pleine largeur réactif avec image mobile et optimisation LCP.'
+        core_image_banner: 'Bannière cliquable réactive avec image mobile facultative et priorité LCP automatique.'
+        core_columns: 'Conteneur réactif à 2 ou 3 colonnes avec blocs imbriqués (profondeur max 2).'
+        core_navigation: 'Affiche un menu LiveUX MenuBuilder (barre horizontale, liste, pilules ou pied de page).'
+        core_spacer: 'Espacement vertical entre les sections avec ligne de séparation facultative.'
+        core_cta: 'Bannière d’action avec titre, sous-titre et bouton principal.'
+        core_countdown: 'Compte à rebours en direct qui se masque ou affiche un message à échéance.'
+        core_rich_text: 'Bloc de texte éditorial ou SEO assaini.'
+        core_faq: 'Accordéon FAQ accessible sans JS avec données structurées schema.org FAQPage.'
+        core_video: 'Vidéo YouTube, Vimeo ou MP4/WebM avec façade au clic (aucun script ni cookie avant lecture).'
+        core_raw_html: 'Bloc HTML protégé par autorisation ou intégration approuvée (isolé dans l’éditeur).'
+        core_feature_grid: 'Grille icône + titre + texte pour avantages, services ou éléments de réassurance.'
+        core_testimonials: 'Cartes d’avis clients avec note étoilée, avatar, nom et fonction.'
+        core_logo_cloud: 'Logos de partenaires, clients ou presse avec liens et effet niveaux de gris.'
+        core_form: 'Formulaire configurable (déclenche PageFormSubmittedEvent ; protégé par CSRF et honeypot).'
+        core_ab_test: 'Répartit les visiteurs de façon persistante entre les slots Variante A et B avec suivi des clics.'
+    confirm_unsaved: 'Vous avez des modifications non enregistrées. Quitter cette page quand même ?'
+    prompt_image_url: 'URL ou chemin de l’image :'
+    prompt_cover_url: 'URL ou chemin de l’image de couverture :'
+    logo_cloud:
+        partner_link: 'Logo partenaire'

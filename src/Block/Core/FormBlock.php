@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LiveUX\PageBuilderBundle\Block\Core;
+
+use LiveUX\PageBuilderBundle\Attribute\AsPageBlock;
+use LiveUX\PageBuilderBundle\Block\AbstractPageBlock;
+use LiveUX\PageBuilderBundle\Model\BlockContext;
+use LiveUX\PageBuilderBundle\Schema\BlockSchema;
+use LiveUX\PageBuilderBundle\Schema\FieldDefinition;
+use LiveUX\PageBuilderBundle\Schema\FieldType;
+use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+
+/**
+ * Domain-agnostic configurable form block (contact, lead capture, newsletter, quote request).
+ * Submissions validate against the block's saved field schema, verify CSRF + honeypot,
+ * and dispatch PageFormSubmittedEvent for the host app to persist or email.
+ */
+#[AsPageBlock(
+    type: 'core.form',
+    label: 'Contact / Custom Form',
+    group: 'Interactive',
+    description: 'Configurable form block (dispatches PageFormSubmittedEvent; CSRF & honeypot protected).',
+    icon: 'mail',
+    priority: 68,
+    allowInSlots: true,
+)]
+final class FormBlock extends AbstractPageBlock
+{
+    public const string CSRF_PREFIX = 'liveux_pb_form_';
+
+    /** @var list<string> */
+    private const array ALLOWED_TYPES = ['text', 'email', 'tel', 'textarea', 'select'];
+
+    public function __construct(
+        private readonly ?UrlGeneratorInterface $urlGenerator = null,
+        private readonly ?CsrfTokenManagerInterface $csrfTokenManager = null,
+    ) {
+    }
+
+    public function getSchema(): BlockSchema
+    {
+        return BlockSchema::create()
+            ->addText('formName', 'Form Identifier', 'contact')
+            ->addText('title', 'Heading', 'Get in Touch')
+            ->addTextarea('subtitle', 'Subtitle', 'Send us a message and our team will reply shortly.')
+            ->addText('submitLabel', 'Submit Button Label', 'Send Message')
+            ->addText('successMessage', 'Success Message', 'Thank you! Your message has been received.')
+            ->addRepeater('fields', 'Form Fields', [
+                new FieldDefinition('name', FieldType::TEXT, 'Field Key (e.g. email)', 'message'),
+                new FieldDefinition('label', FieldType::TEXT, 'Label', 'Field'),
+                new FieldDefinition('type', FieldType::SELECT, 'Input Type', 'text', false, 'content', '', [
+                    'choices' => [
+                        'Text' => 'text',
+                        'Email' => 'email',
+                        'Phone' => 'tel',
+                        'Textarea' => 'textarea',
+                        'Select (Dropdown)' => 'select',
+                    ],
+                ]),
+                new FieldDefinition('placeholder', FieldType::TEXT, 'Placeholder', ''),
+                new FieldDefinition('options', FieldType::TEXT, 'Select Choices (comma-separated)', ''),
+                new FieldDefinition('required', FieldType::TOGGLE, 'Required', false),
+            ]);
+    }
+
+    public function getDefaultData(): array
+    {
+        return array_merge(parent::getDefaultData(), [
+            'fields' => [
+                ['name' => 'name', 'label' => 'Full Name', 'type' => 'text', 'placeholder' => 'Jane Doe', 'options' => '', 'required' => true],
+                ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'placeholder' => 'jane@example.com', 'options' => '', 'required' => true],
+                ['name' => 'message', 'label' => 'Message', 'type' => 'textarea', 'placeholder' => 'How can we help?', 'options' => '', 'required' => true],
+            ],
+        ]);
+    }
+
+    public function resolve(BlockContext $context): array
+    {
+        $data = parent::resolve($context);
+        $fields = self::normalizeFields($data['fields'] ?? []);
+
+        return [
+            'formName' => self::sanitizeName((string) ($data['formName'] ?? 'contact'), 'contact'),
+            'title' => trim((string) ($data['title'] ?? '')),
+            'subtitle' => trim((string) ($data['subtitle'] ?? '')),
+            'submitLabel' => trim((string) ($data['submitLabel'] ?? '')) ?: 'Send Message',
+            'successMessage' => trim((string) ($data['successMessage'] ?? '')) ?: 'Thank you! Your message has been received.',
+            'fields' => $fields,
+            'pageKey' => $context->pageKey->toString(),
+            'actionUrl' => $this->resolveActionUrl(),
+            'csrfToken' => $this->resolveCsrfToken($context),
+        ];
+    }
+
+    public function shouldRender(BlockContext $context, array $resolvedData): bool
+    {
+        return $context->isEditor || ($resolvedData['fields'] ?? []) !== [];
+    }
+
+    /**
+     * @return list<array{name: string, label: string, type: string, placeholder: string, options: list<string>, required: bool}>
+     */
+    public static function normalizeFields(mixed $rawFields): array
+    {
+        if (!is_array($rawFields)) {
+            return [];
+        }
+
+        $out = [];
+        $usedNames = [];
+        foreach ($rawFields as $item) {
+            if (!is_array($item) || count($out) >= 20) {
+                continue;
+            }
+            $rawName = is_scalar($item['name'] ?? null) ? strtolower(trim((string) $item['name'])) : '';
+            if (str_starts_with($rawName, '_pb_')) {
+                continue;
+            }
+            $name = self::sanitizeName($rawName, '');
+            if ($name === '' || str_starts_with($name, '_pb_') || isset($usedNames[$name])) {
+                continue;
+            }
+            $usedNames[$name] = true;
+
+            $type = is_scalar($item['type'] ?? null) ? (string) $item['type'] : 'text';
+            if (!in_array($type, self::ALLOWED_TYPES, true)) {
+                $type = 'text';
+            }
+
+            $rawOptions = is_scalar($item['options'] ?? null) ? (string) $item['options'] : '';
+            $options = array_values(array_filter(
+                array_map('trim', explode(',', $rawOptions)),
+                static fn (string $v): bool => $v !== '',
+            ));
+
+            $label = is_scalar($item['label'] ?? null) ? trim((string) $item['label']) : '';
+            $placeholder = is_scalar($item['placeholder'] ?? null) ? trim((string) $item['placeholder']) : '';
+            $req = $item['required'] ?? false;
+            $out[] = [
+                'name' => $name,
+                'label' => $label !== '' ? $label : ucfirst(str_replace('_', ' ', $name)),
+                'type' => $type,
+                'placeholder' => $placeholder,
+                'options' => $options,
+                'required' => in_array($req, [true, 1, '1', 'true'], true),
+            ];
+        }
+
+        return $out;
+    }
+
+    public static function sanitizeName(string $raw, string $fallback): string
+    {
+        $clean = trim((string) preg_replace('/[^a-z0-9_]+/', '_', strtolower(trim($raw))), '_');
+        $clean = substr($clean, 0, 48);
+
+        return $clean !== '' ? $clean : $fallback;
+    }
+
+    private function resolveActionUrl(): string
+    {
+        if ($this->urlGenerator === null) {
+            return '';
+        }
+
+        try {
+            return $this->urlGenerator->generate('liveux_page_builder_form_submit');
+        } catch (RoutingException) {
+            return '';
+        }
+    }
+
+    private function resolveCsrfToken(BlockContext $context): string
+    {
+        if ($context->isEditor || $this->csrfTokenManager === null) {
+            return '';
+        }
+
+        return $this->csrfTokenManager->getToken(self::CSRF_PREFIX . $context->block->id)->getValue();
+    }
+}

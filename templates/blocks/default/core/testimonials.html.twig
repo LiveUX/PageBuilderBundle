@@ -1,0 +1,30 @@
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-testimonials">
+    {% if data.title %}
+        <div class="pb-core-section-head"><h3>{{ data.title }}</h3></div>
+    {% endif %}
+    <div class="pb-core-testimonials-grid pb-cols-{{ data.columns|default('3') }}">
+        {% for item in data.items|default([]) %}
+            <figure class="pb-core-testimonial">
+                {% if item.rating > 0 %}
+                    <div class="pb-stars" role="img" aria-label="{{ item.rating }} / 5">
+                        {% for i in 1..5 %}<span class="{{ i <= item.rating ? 'pb-star-on' : '' }}" aria-hidden="true">★</span>{% endfor %}
+                    </div>
+                {% endif %}
+                <blockquote>{{ item.quote|nl2br }}</blockquote>
+                {% if item.author or item.role %}
+                    <figcaption>
+                        {% if item.avatarUrl %}
+                            <img src="{{ item.avatarUrl }}" alt="" class="pb-avatar" loading="lazy" decoding="async" width="40" height="40">
+                        {% elseif item.author %}
+                            <span class="pb-avatar pb-avatar-initial" aria-hidden="true">{{ item.author|first|upper }}</span>
+                        {% endif %}
+                        <span>
+                            {% if item.author %}<strong>{{ item.author }}</strong>{% endif %}
+                            {% if item.role %}<small>{{ item.role }}</small>{% endif %}
+                        </span>
+                    </figcaption>
+                {% endif %}
+            </figure>
+        {% endfor %}
+    </div>
+</section>

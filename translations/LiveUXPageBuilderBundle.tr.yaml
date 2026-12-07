@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 'Taslağı Kaydet'
+    publish: Yayınla
+    outline: Katmanlar
+    settings: Ayarlar
+    add_block: 'Blok Ekle'
+    auditor: 'Sayfa Denetçisi'
+    empty_canvas: 'Henüz bölüm yok. Kütüphaneden ilk bloğunuzu ekleyin.'
+    undo: 'Geri Al'
+    unsaved: Kaydedilmedi
+    history: Geçmiş
+    json: JSON
+    layer_tree: 'Katman Ağacı'
+    block_library: 'Blok Kütüphanesi'
+    columns_slots: 'Sütunlar / Slotlar'
+    visibility_schedule: 'Görünürlük, Zamanlama ve Not'
+    restore: 'Geri Yükle'
+    close: Kapat
+    hierarchy:
+        search: Ara...
+        only_visible: 'Sadece aktif'
+        show_selected: 'Seçilileri Göster'
+        hide_selected: 'Seçilileri Gizle'
+        change_cover: 'Kapak Değiştir'
+    countdown:
+        days: Gün
+        hours: Saat
+        minutes: Dk
+        seconds: Sn
+    video:
+        play: 'Videoyu oynat'
+    picker:
+        search: Ara…
+        no_results: 'Sonuç bulunamadı.'
+        remove: Kaldır
+    seo: SEO
+    seo_settings: 'Sayfa SEO ve Sosyal Paylaşım'
+    seo_title: 'Meta Başlık'
+    seo_title_placeholder: 'Özel sayfa <title> ve og:title değeri'
+    seo_description: 'Meta Açıklama'
+    seo_description_placeholder: 'Arama motorları ve sosyal paylaşımlar için kısa özet (120–160 karakter)'
+    seo_og_image: 'Sosyal Paylaşım Görseli (og:image)'
+    seo_noindex: 'Arama motorlarından gizle (noindex, nofollow)'
+    schedule: Zamanla
+    scheduled_publish: 'Zamanlanmış Yayın'
+    publish_at: 'Yayınlanma zamanı'
+    schedule_btn: 'Yayını Zamanla'
+    cancel_schedule: 'Zamanlamayı İptal Et'
+    schedule_hint: 'Mevcut taslağı dondurur ve seçilen tarihte otomatik olarak yayına alır.'
+    preview_link: 'Önizleme Linki'
+    preview_link_ready: 'Paylaşılabilir Taslak Önizleme Linki'
+    copy_url: 'URL Kopyala'
+    copied: Kopyalandı!
+    open_preview: 'Önizlemeyi Aç'
+    copy_page: Kopyala
+    copy_page_title: 'Sayfayı Başka Kod / Dil / Temaya Kopyala'
+    target_code: 'Hedef Sayfa Kodu'
+    target_locale: 'Hedef Dil'
+    target_theme: 'Hedef Tema'
+    copy_page_btn: 'Sayfa Kopyası Oluştur'
+    saved_sections: 'Kayıtlı Bölümler'
+    save_as_section: 'Yeniden Kullanılabilir Bölüm Olarak Kaydet'
+    save_section_prompt: 'Bölüm adı:'
+    delete_section: 'Kayıtlı bölümü sil'
+    pick_image: 'Görsel Seç'
+    compare: Karşılaştır
+    diff_title: 'v%version% sürümünden bu yana değişiklikler'
+    diff_none: 'Mevcut taslakla fark bulunmuyor.'
+    diff_added: Eklendi
+    diff_removed: Kaldırıldı
+    diff_changed: Değişti
+    diff_moved: Taşındı
+    audience_role: 'Hedef Kitle / Rol'
+    utm_targeting: 'UTM / Sorgu Koşulu'
+    form:
+        routes_hint: 'Canlı gönderimleri etkinleştirmek için @LiveUXPageBuilderBundle/config/routes_public.php rotasını bağlayın.'
+        submit_error: 'Form gönderilemedi. Lütfen tekrar deneyin.'
+    ab:
+        empty_variant: 'Bu varyant için blok ekleyin'
+    logo_cloud:
+        partner_link: 'İş ortağı logosu'
+    groups:
+        hero_banners: 'Hero ve Bannerlar'
+        layout: Yerleşim
+        conversion: Dönüşüm
+        content: İçerik
+        trust_social_proof: 'Güven ve Sosyal Kanıt'
+        interactive: Etkileşimli
+    blocks:
+        core_announcement: 'Duyuru Bandı'
+        core_hero_slider: 'Hero Slider'
+        core_image_banner: 'Görsel Banner'
+        core_columns: 'Sütunlar (Slot Kapsayıcı)'
+        core_spacer: 'Boşluk / Ayırıcı'
+        core_cta: 'Harekete Geçirici Bant (CTA)'
+        core_countdown: 'Geri Sayım Sayacı'
+        core_rich_text: 'Zengin Metin / SEO Bloğu'
+        core_faq: 'Sıkça Sorulan Sorular (SSS)'
+        core_video: 'Video Gömme'
+        core_raw_html: 'Özel HTML / Güvenli Gömme'
+        core_feature_grid: 'Özellik / Güven Izgarası'
+        core_testimonials: 'Müşteri Yorumları'
+        core_logo_cloud: 'Logo Şeridi'
+        core_form: 'İletişim / Özel Form'
+        core_ab_test: 'A/B Test Deneyi'
+        core_navigation: 'Navigasyon Menüsü'
+    page: Sayfa
+    unsaved_hint: 'Kaydedilmemiş değişiklikleriniz var'
+    issue: uyarı
+    issues: uyarı
+    undo_hint: 'Son değişikliği geri al (Ctrl+Z)'
+    viewport: Görünüm
+    desktop: Masaüstü
+    tablet: Tablet
+    mobile: Mobil
+    save_draft_hint: 'Taslağı Kaydet (Ctrl+S)'
+    no_revisions: 'Henüz yayınlanmış revizyon yok. İlk anlık görüntüyü oluşturmak için Yayınla butonuna tıklayın.'
+    json_io: 'JSON Dışa / İçe Aktar'
+    import_json: 'JSON İçe Aktar'
+    auto_fix: 'Otomatik Düzelt'
+    move_up: 'Yukarı Taşı'
+    move_down: 'Aşağı Taşı'
+    duplicate: Çoğalt
+    toggle_visibility: 'Görünürlüğü Değiştir'
+    toggle_lock: 'Kilitle / Kilidi Aç'
+    delete: Sil
+    show_on_desktop: 'Masaüstünde Göster'
+    show_on_mobile: 'Mobilde Göster'
+    schedule_start: 'Başlangıç Tarihi (YYYY-AA-GG)'
+    schedule_end: 'Bitiş Tarihi (YYYY-AA-GG)'
+    editorial_note: 'Editör Notu'
+    editorial_note_placeholder: 'Ekip içi not...'
+    confirm_unsaved: 'Kaydedilmemiş değişiklikleriniz var. Yine de sayfadan ayrılmak istiyor musunuz?'
+    prompt_image_url: 'Görsel URL veya yolu:'
+    prompt_cover_url: 'Kapak görseli URL veya yolu:'
+    flash:
+        undone: 'Son değişiklik geri alındı.'
+        block_added: '"%label%" bloğu eklendi.'
+        slot_block_added: '"%label%" bloğu %slot% alanına eklendi.'
+        block_duplicated: 'Blok çoğaltıldı.'
+        item_added: 'Öğe eklendi.'
+        json_imported: 'JSON üzerinden %count% blok içe aktarıldı.'
+        autofix_applied: 'Otomatik denetim düzeltmesi uygulandı.'
+        draft_saved: 'Taslak kaydedildi (v%version%).'
+        published: 'Sayfa v%version% olarak yayınlandı!'
+        revision_restored: 'Revizyon taslağa geri yüklendi (v%version%).'
+    nav:
+        source_label: 'PageBuilder Sayfaları'
+        menu: Menü
+        select_menu: '— Menü seçin —'
+        heading: 'Başlık (isteğe bağlı)'
+        layout: Yerleşim
+        layout_horizontal: 'Yatay Çubuk'
+        layout_vertical: 'Dikey Liste'
+        layout_pills: 'Hap Butonlar'
+        layout_footer_columns: 'Alt Bilgi Sütunları'
+        max_depth: 'Maksimum Derinlik'
+        show_badges: 'Öğe Rozetlerini Göster'
+        empty_items: '"%code%" menüsünde görünür öğe bulunmuyor.'
+        select_hint: 'Blok ayarları panelinden bir MenuBuilder menüsü seçin.'
+        audit_not_selected: 'Navigasyon Menüsü bloğunda henüz bir menü seçilmemiş.'
+        audit_not_allowed: '"%code%" menüsü izin verilen menüler (allowed_menus) listesinde değil.'
+        audit_missing: 'Seçilen "%code%" MenuBuilder menüsü bulunamadı.'
+        audit_empty: 'Seçilen "%code%" MenuBuilder menüsünde hiç öğe yok.'
+        edit_inline: 'Menüyü Burada Düzenle'
+        open_fullscreen: 'Tam Ekranda Aç'
+        quick_create_title: 'Yeni Menü Oluştur'
+        quick_create_placeholder: 'Örn: Alt Bilgi Menüsü'
+        create_and_edit: 'Oluştur ve Düzenle'
+        modal_title: 'Menü Düzenleyici'
+        flash_created: '"%name%" menüsü oluşturuldu. Öğelerinizi aşağıdan ekleyebilirsiniz.'
+        flash_saved: '"%code%" menüsü kaydedildi ve tuval güncellendi.'
+        create_error: 'Menü oluşturulamadı. Lütfen tekrar deneyin.'
+    block_descriptions:
+        core_announcement: 'İsteğe bağlı bağlantılı ince üst kampanya veya duyuru şeridi.'
+        core_hero_slider: 'Mobil görsel ve LCP optimizasyonlu duyarlı tam genişlikli slider.'
+        core_image_banner: 'İsteğe bağlı mobil görselli ve otomatik LCP öncelikli tıklanabilir duyarlı banner.'
+        core_columns: 'İç içe slot bloklarını destekleyen duyarlı 2 veya 3 sütunlu kapsayıcı.'
+        core_navigation: 'LiveUX MenuBuilder menüsünü yatay çubuk, dikey liste, hap veya alt bilgi sütunu olarak gösterir.'
+        core_spacer: 'İsteğe bağlı ayırıcı çizgili dikey bölüm boşluğu.'
+        core_cta: 'Başlık, alt başlık ve birincil aksiyon butonlu çağrı bandı.'
+        core_countdown: 'Süre dolduğunda otomatik gizlenen veya mesaj gösteren canlı kampanya sayacı.'
+        core_rich_text: 'Güvenli şekilde temizlenmiş editöryal veya SEO metin bloğu.'
+        core_faq: 'İsteğe bağlı schema.org FAQPage yapısal verili, sıfır JS erişilebilir soru-cevap akordeonu.'
+        core_video: 'Tıklanana kadar betik/çerez yüklemeyen YouTube, Vimeo veya MP4/WebM video oynatıcı.'
+        core_raw_html: 'Yetki korumalı özel HTML veya izinli embed bloğu (editörde korumalı).'
+        core_feature_grid: 'Avantajlar, hizmetler veya güven şeridi için ikon + başlık + açıklama ızgarası.'
+        core_testimonials: 'Yıldız puanı, avatar, isim ve unvan içeren müşteri yorum kartları.'
+        core_logo_cloud: 'İsteğe bağlı bağlantılı ve gri-renkli geçişli iş ortağı veya referans logoları.'
+        core_form: 'CSRF ve honeypot korumalı, özelleştirilebilir iletişim/form bloğu.'
+        core_ab_test: 'Ziyaretçileri kalıcı Varyant A ve Varyant B slotlarına bölen tıklama takipli deney bloğu.'

@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 下書きを保存
+    publish: 公開する
+    outline: レイヤー
+    settings: 設定
+    add_block: ブロックを追加
+    auditor: ページ監査
+    empty_canvas: セクションがまだありません。ライブラリから最初のブロックを追加してください。
+    undo: 元に戻す
+    unsaved: 未保存
+    history: 履歴
+    json: JSON
+    layer_tree: レイヤーツリー
+    block_library: ブロックライブラリ
+    columns_slots: 'カラム / スロット'
+    visibility_schedule: 表示・スケジュール・メモ
+    restore: 復元
+    close: 閉じる
+    hierarchy:
+        search: 検索...
+        only_visible: 表示中のみ
+        show_selected: 選択を表示
+        hide_selected: 選択を非表示
+        change_cover: カバーを変更
+    countdown:
+        days: 日
+        hours: 時間
+        minutes: 分
+        seconds: 秒
+    video:
+        play: 動画を再生
+    picker:
+        search: 検索…
+        no_results: 一致する結果がありません。
+        remove: 削除
+    seo: SEO
+    seo_settings: ページSEO・SNS共有設定
+    seo_title: メタタイトル
+    seo_title_placeholder: 'カスタム <title> および og:title'
+    seo_description: メタディスクリプション
+    seo_description_placeholder: 検索エンジンやSNS用の簡潔な説明（120〜160文字）
+    seo_og_image: 'SNS共有画像 (og:image)'
+    seo_noindex: '検索エンジンに表示しない (noindex, nofollow)'
+    schedule: 予約公開
+    scheduled_publish: 予約公開
+    publish_at: 公開日時
+    schedule_btn: 公開を予約
+    cancel_schedule: 予約をキャンセル
+    schedule_hint: 現在の下書きを固定し、指定日時に自動で公開します。
+    preview_link: プレビューURL
+    preview_link_ready: 共有可能な下書きプレビューURL
+    copy_url: URLをコピー
+    copied: コピーしました！
+    open_preview: プレビューを開く
+    copy_page: 複製
+    copy_page_title: '別のコード / 言語 / テーマにページを複製'
+    target_code: 複製先ページコード
+    target_locale: 複製先ロケール
+    target_theme: 複製先テーマ
+    copy_page_btn: ページを複製
+    saved_sections: 保存済みセクション
+    save_as_section: 再利用セクションとして保存
+    save_section_prompt: 'セクション名:'
+    delete_section: 保存済みセクションを削除
+    pick_image: '画像を選択'
+    compare: 比較
+    diff_title: 'v%version% からの変更点'
+    diff_none: 現在の下書きとの差分はありません。
+    diff_added: 追加
+    diff_removed: 削除
+    diff_changed: 変更
+    diff_moved: 移動
+    audience_role: 'ターゲット / ロール'
+    utm_targeting: 'UTM / クエリ条件'
+    form:
+        routes_hint: '送信を有効にするには @LiveUXPageBuilderBundle/config/routes_public.php を設定してください。'
+        submit_error: 送信できませんでした。もう一度お試しください。
+    ab:
+        empty_variant: このバリアントにブロックを追加
+    groups:
+        hero_banners: ヒーロー・バナー
+        layout: レイアウト
+        conversion: コンバージョン
+        content: コンテンツ
+        trust_social_proof: 信頼・お客様の声
+        interactive: インタラクティブ
+    blocks:
+        core_announcement: お知らせバー
+        core_hero_slider: ヒーロースライダー
+        core_image_banner: 画像バナー
+        core_columns: カラムコンテナ（スロット）
+        core_spacer: 'スペーサー / 区切り線'
+        core_cta: CTAバナー
+        core_countdown: カウントダウンタイマー
+        core_rich_text: 'リッチテキスト / SEO'
+        core_faq: FAQアコーディオン
+        core_video: 動画埋め込み
+        core_raw_html: カスタムHTML
+        core_feature_grid: 特徴グリッド
+        core_testimonials: お客様の声
+        core_logo_cloud: ロゴ一覧
+        core_form: お問い合わせフォーム
+        core_ab_test: A/Bテスト
+        core_navigation: ナビゲーションメニュー
+    page: ページ
+    unsaved_hint: 未保存の変更があります
+    issue: 件の指摘
+    issues: 件の指摘
+    undo_hint: '直前の変更を元に戻す (Ctrl+Z)'
+    viewport: 表示幅
+    desktop: デスクトップ
+    tablet: タブレット
+    mobile: モバイル
+    save_draft_hint: '下書きを保存 (Ctrl+S)'
+    no_revisions: 公開されたリビジョンはまだありません。「公開」をクリックして最初のスナップショットを作成してください。
+    json_io: 'JSON エクスポート / インポート'
+    import_json: 'JSON インポート'
+    auto_fix: 自動修正
+    move_up: 上へ移動
+    move_down: 下へ移動
+    duplicate: 複製
+    toggle_visibility: 表示切替
+    toggle_lock: 'ロック / 解除'
+    delete: 削除
+    show_on_desktop: デスクトップで表示
+    show_on_mobile: モバイルで表示
+    schedule_start: '公開開始日 (YYYY-MM-DD)'
+    schedule_end: '公開終了日 (YYYY-MM-DD)'
+    editorial_note: 編集メモ
+    editorial_note_placeholder: チーム内向けメモ...
+    flash:
+        undone: 直前の変更を元に戻しました。
+        block_added: ブロック「%label%」を追加しました。
+        slot_block_added: '「%label%」を %slot% に追加しました。'
+        block_duplicated: ブロックを複製しました。
+        item_added: 項目を追加しました。
+        json_imported: 'JSON から %count% 個のブロックをインポートしました。'
+        autofix_applied: 自動修正を適用しました。
+        draft_saved: '下書きを保存しました (v%version%)。'
+        published: 'ページを v%version% として公開しました！'
+        revision_restored: 'リビジョンを下書きに復元しました (v%version%)。'
+    nav:
+        edit_inline: ここでメニューを編集
+        open_fullscreen: 全画面で開く
+        quick_create_title: 新規メニュー作成
+        quick_create_placeholder: '例: フッターリンク'
+        create_and_edit: 作成して編集
+        modal_title: メニューエディター
+        flash_created: メニュー「%name%」を作成しました。下にリンクを追加してください。
+        flash_saved: メニュー「%code%」を保存し、キャンバスを更新しました。
+        source_label: 'PageBuilder ページ'
+        menu: メニュー
+        select_menu: '— メニューを選択 —'
+        heading: 見出し（任意）
+        layout: レイアウト
+        layout_horizontal: 横並びバー
+        layout_vertical: 縦並びリスト
+        layout_pills: ピル型
+        layout_footer_columns: フッターカラム
+        max_depth: 最大階層数
+        show_badges: バッジを表示
+        empty_items: メニュー「%code%」に表示可能な項目がありません。
+        select_hint: 'ブロック設定パネルから MenuBuilder メニューを選択してください。'
+        audit_not_selected: ナビゲーションメニューブロックでメニューが未選択です。
+        audit_not_allowed: 'メニュー「%code%」は liveux_page_builder.menu_builder.allowed_menus で許可されていません。'
+        audit_missing: '参照された MenuBuilder メニュー「%code%」が存在しません。'
+        audit_empty: '参照された MenuBuilder メニュー「%code%」に項目がありません。'
+        create_error: メニューを作成できませんでした。もう一度お試しください。
+    block_descriptions:
+        core_announcement: 任意リンク付きの上部キャンペーン・お知らせ細帯。
+        core_hero_slider: モバイル画像とLCP最適化に対応したレスポンシブ全幅スライダー。
+        core_image_banner: モバイル画像対応と自動LCP優先制御を備えたクリック可能バナー。
+        core_columns: ネスト可能な2列・3列レスポンシブコンテナ（最大深度2）。
+        core_navigation: 'LiveUX MenuBuilder のメニューを表示（横バー、縦リスト、ピル、フッター列）。'
+        core_spacer: セクション間の垂直余白（任意で区切り線付き）。
+        core_cta: 見出し・説明文・主要ボタンを備えたCTAバナー。
+        core_countdown: 期限到来時に自動で非表示またはメッセージ表示するリアルタイムカウントダウン。
+        core_rich_text: 安全にサニタイズされた記事・SEOテキストブロック。
+        core_faq: 'schema.org FAQPage 構造化データ対応のゼロJSアコーディオンFAQ。'
+        core_video: '再生までスクリプトやCookieを読み込まないクリック起動式 YouTube / Vimeo / MP4 動画。'
+        core_raw_html: 権限保護付きHTMLまたは許可済み埋め込みブロック（エディター内サンドボックス保護）。
+        core_feature_grid: アイコン・タイトル・説明文で構成するメリットや安心保証グリッド。
+        core_testimonials: 星評価・アバター・氏名・肩書付きの顧客レビューカード。
+        core_logo_cloud: リンク設定・グレースケールホバー対応のパートナー／メディアロゴ一覧。
+        core_form: 'CSRF・ハニーポット保護付きの設定可能なフォーム（PageFormSubmittedEvent 発行）。'
+        core_ab_test: 訪問者をバリアントA・Bに固定振り分けしクリックを計測するA/Bテストブロック。
+    confirm_unsaved: 未保存の変更があります。このページを離れてもよろしいですか？
+    prompt_image_url: '画像のURLまたはパス:'
+    prompt_cover_url: 'カバー画像のURLまたはパス:'
+    logo_cloud:
+        partner_link: パートナーロゴ

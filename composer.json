@@ -1,0 +1,80 @@
+{
+    "name": "liveux/page-builder-bundle",
+    "description": "Zero-entity-coupling Symfony UX Page Builder & Visual Hierarchy Sorter (LiveComponent, Stimulus, AssetMapper, DBAL/JSON storage, #[AsPageBlock], PageAuditor, 12 languages).",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "homepage": "https://github.com/LiveUX/PageBuilderBundle",
+    "support": {
+        "issues": "https://github.com/LiveUX/PageBuilderBundle/issues",
+        "source": "https://github.com/LiveUX/PageBuilderBundle",
+        "docs": "https://github.com/LiveUX/PageBuilderBundle/tree/main/docs/en"
+    },
+    "authors": [
+        {
+            "name": "LiveUX Contributors",
+            "homepage": "https://github.com/LiveUX"
+        }
+    ],
+    "keywords": [
+        "symfony",
+        "symfony-bundle",
+        "symfony-ux",
+        "live-component",
+        "twig-component",
+        "stimulus",
+        "page-builder",
+        "cms",
+        "visual-editor",
+        "drag-and-drop",
+        "asset-mapper",
+        "tailwind",
+        "shadcn"
+    ],
+    "require": {
+        "php": ">=8.3",
+        "psr/log": "^3.0",
+        "symfony/cache-contracts": "^3.5",
+        "symfony/config": "^6.4|^7.2|^8.0",
+        "symfony/dependency-injection": "^6.4|^7.2|^8.0",
+        "symfony/event-dispatcher": "^6.4|^7.2|^8.0",
+        "symfony/framework-bundle": "^6.4|^7.2|^8.0",
+        "symfony/html-sanitizer": "^6.4|^7.2|^8.0",
+        "symfony/http-foundation": "^6.4|^7.2|^8.0",
+        "symfony/security-core": "^6.4|^7.2|^8.0",
+        "symfony/security-csrf": "^6.4|^7.2|^8.0",
+        "symfony/stimulus-bundle": "^2.20|^3.0",
+        "symfony/translation-contracts": "^3.5",
+        "symfony/twig-bundle": "^6.4|^7.2|^8.0",
+        "symfony/ux-live-component": "^2.20|^3.0",
+        "symfony/ux-twig-component": "^2.20|^3.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.0|^12.0|^13.0",
+        "symfony/yaml": "^6.4|^7.2|^8.0"
+    },
+    "suggest": {
+        "doctrine/dbal": "Required for DoctrineDbalStorage (storage.driver: doctrine_dbal)",
+        "liveux/file-manager-bundle": "Optional two-way Media Picker & AssetUsageChecker protection",
+        "liveux/menu-builder-bundle": "Optional two-way Navigation Menu block & PageBuilderMenuSource link provider",
+        "symfony/asset-mapper": "Recommended for zero-build Stimulus & CSS asset delivery",
+        "symfony/console": "Recommended for CLI commands (doctor, audit, export, import, blocks)"
+    },
+    "autoload": {
+        "psr-4": {
+            "LiveUX\\PageBuilderBundle\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "LiveUX\\PageBuilderBundle\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "ai-mate": {
+            "skills": [
+                "skills"
+            ]
+        }
+    },
+    "minimum-stability": "stable"
+}

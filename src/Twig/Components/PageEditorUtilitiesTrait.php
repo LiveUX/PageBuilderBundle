@@ -1,0 +1,415 @@
+<?php
+
+declare(strict_types=1);
+
+namespace LiveUX\PageBuilderBundle\Twig\Components;
+
+use LiveUX\PageBuilderBundle\Diff\BlockTreeDiffer;
+use LiveUX\PageBuilderBundle\Exception\PageBuilderException;
+use LiveUX\PageBuilderBundle\Exception\PageConflictException;
+use LiveUX\PageBuilderBundle\Model\BlockInstance;
+use LiveUX\PageBuilderBundle\Model\PageKey;
+use LiveUX\PageBuilderBundle\Model\PageMeta;
+use LiveUX\PageBuilderBundle\Model\PageSchedule;
+use LiveUX\PageBuilderBundle\Model\Revision;
+use LiveUX\PageBuilderBundle\Preview\PreviewContext;
+use LiveUX\PageBuilderBundle\Security\LinkValidator;
+use LiveUX\PageBuilderBundle\Security\PageBuilderPermissions;
+use Symfony\UX\LiveComponent\Attribute\LiveAction;
+use Symfony\UX\LiveComponent\Attribute\LiveArg;
+use Symfony\UX\LiveComponent\Attribute\LiveProp;
+
+/**
+ * Secondary Studio capabilities extracted from PageEditorComponent to keep class & method complexity low:
+ * page-level SEO meta, scheduled publish, shareable draft preview links, page copy, saved sections, and revision diffs.
+ */
+trait PageEditorUtilitiesTrait
+{
+    #[LiveProp]
+    public string $metaJson = '{}';
+
+    #[LiveProp]
+    public ?string $scheduledAt = null;
+
+    #[LiveProp(writable: true)]
+    public bool $showSeo = false;
+
+    #[LiveProp(writable: true)]
+    public bool $showSchedule = false;
+
+    #[LiveProp(writable: true)]
+    public bool $showCopy = false;
+
+    #[LiveProp(writable: true)]
+    public ?string $comparingRevisionId = null;
+
+    public ?string $previewUrl = null;
+
+    #[LiveAction]
+    public function toggleSeo(): void
+    {
+        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->showSeo = !$this->showSeo;
+    }
+
+    #[LiveAction]
+    public function toggleSchedule(): void
+    {
+        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->showSchedule = !$this->showSchedule;
+    }
+
+    #[LiveAction]
+    public function toggleCopy(): void
+    {
+        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->showCopy = !$this->showCopy;
+    }
+
+    /**
+     * @return array{title: string, description: string, ogImage: string, noindex: bool}
+     */
+    public function getPageMeta(): array
+    {
+        $decoded = json_decode($this->metaJson, true);
+        $normalized = is_array($decoded) ? PageMeta::normalize($decoded) : [];
+
+        return [
+            'title' => (string) ($normalized['title'] ?? ''),
+            'description' => (string) ($normalized['description'] ?? ''),
+            'ogImage' => (string) ($normalized['ogImage'] ?? ''),
+            'noindex' => ($normalized['noindex'] ?? false) === true,
+        ];
+    }
+
+    #[LiveAction]
+    public function updatePageMeta(#[LiveArg] string $key, #[LiveArg] string $value): void
+    {
+        $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        if (!in_array($key, ['title', 'description', 'ogImage', 'noindex'], true)) {
+            return;
+        }
+
+        $meta = $this->getPageMeta();
+        $meta[$key] = $key === 'noindex' ? ($value === '1' || $value === 'true') : $value;
+        $this->loadPageMeta($meta);
+        $this->refreshDirtyState();
+    }
+
+    #[LiveAction]
+    public function schedulePublish(#[LiveArg] string $publishAt): void
+    {
+        $this->denyUnless(PageBuilderPermissions::PUBLISH);
+        $this->errorMessage = null;
+
+        $report = $this->getAuditReport();
+        if ($report->hasErrors()) {
+            $this->errorMessage = sprintf('Schedule blocked: %d critical audit error(s) found.', $report->countBySeverity('error'));
+
+            return;
+        }
+
+        $parser = $this->dateTimeParser();
+        $moment = $parser->parse($publishAt);
+        if (!$moment instanceof \DateTimeImmutable) {
+            $this->errorMessage = 'Please select a valid future publish date and time.';
+
+            return;
+        }
+
+        if ($moment <= $parser->now()) {
+            $this->errorMessage = 'Scheduled publish time must be in the future.';
+
+            return;
+        }
+
+        try {
+            $doc = $this->pageManager->schedulePublish(
+                key: $this->pageKey(),
+                publishAt: $moment,
+                blocks: $this->getBlockInstances(),
+                meta: $this->getPageMeta(),
+                by: $this->currentUsername(),
+                expectedVersion: $this->version,
+            );
+            $this->version = $doc->version;
+            $this->scheduledAt = $this->formatScheduleInput($doc->schedule);
+            $this->savedBlocksHash = $this->computeStateHash();
+            $this->hasUnsavedChanges = false;
+            $this->flashMessage = sprintf('Scheduled publish for %s.', $moment->setTimezone($parser->getTimezone())->format('Y-m-d H:i'));
+        } catch (PageConflictException $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
+    #[LiveAction]
+    public function cancelSchedule(): void
+    {
+        $this->denyUnless(PageBuilderPermissions::PUBLISH);
+        $this->errorMessage = null;
+
+        try {
+            $doc = $this->pageManager->cancelSchedule(
+                key: $this->pageKey(),
+                expectedVersion: $this->version,
+                by: $this->currentUsername(),
+            );
+            $this->version = $doc->version;
+            $this->scheduledAt = null;
+            $this->flashMessage = 'Scheduled publish cancelled.';
+        } catch (PageConflictException $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
+    public function isPreviewAvailable(): bool
+    {
+        return $this->previewTokens !== null
+            && $this->previewUrlResolver !== null
+            && $this->previewUrlResolver->resolvePageUrl($this->pageKey()) !== null;
+    }
+
+    #[LiveAction]
+    public function generatePreviewLink(): void
+    {
+        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->errorMessage = null;
+
+        $baseUrl = $this->previewUrlResolver?->resolvePageUrl($this->pageKey());
+        if ($baseUrl === null || $this->previewTokens === null || !(new LinkValidator())->isSafe($baseUrl)) {
+            $this->errorMessage = 'Preview URL is not configured for this page (set liveux_page_builder.preview.url_patterns).';
+
+            return;
+        }
+
+        $token = $this->previewTokens->generateToken($this->pageKey(), $this->previewTtlSeconds);
+        $separator = str_contains($baseUrl, '?') ? '&' : '?';
+        $this->previewUrl = $baseUrl . $separator . PreviewContext::QUERY_PARAM . '=' . rawurlencode($token);
+        $this->flashMessage = $this->hasUnsavedChanges
+            ? 'Preview link created. Save Draft first if you want unsaved edits to appear in the preview.'
+            : 'Preview link created.';
+    }
+
+    #[LiveAction]
+    public function copyPage(
+        #[LiveArg] string $targetCode,
+        #[LiveArg] string $targetLocale = '',
+        #[LiveArg] string $targetTheme = '',
+        #[LiveArg] string $targetChannel = '',
+    ): void {
+        $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        $this->errorMessage = null;
+
+        $cleanCode = PageKey::sanitizeSegment($targetCode, '', 64);
+        if ($cleanCode === '') {
+            $this->errorMessage = 'Please enter a valid target page code.';
+
+            return;
+        }
+
+        $targetKey = new PageKey(
+            code: $cleanCode,
+            locale: $targetLocale !== '' ? PageKey::sanitizeSegment($targetLocale, $this->locale, 24) : $this->locale,
+            theme: $targetTheme !== '' ? PageKey::sanitizeSegment($targetTheme, $this->theme, 48) : $this->theme,
+            channel: $targetChannel !== '' ? PageKey::sanitizeSegment($targetChannel, $this->channel, 48) : $this->channel,
+        );
+
+        $canUseRawHtml = $this->canUseRawHtml();
+        try {
+            $this->pageManager->copyPage(
+                from: $this->pageKey(),
+                to: $targetKey,
+                by: $this->currentUsername(),
+                blockTransform: fn (BlockInstance $b): BlockInstance => BlockInstance::fromArray(
+                    $this->sanitizeSingleBlockTree($this->upgradeBlockTree($b)->toArray(), $canUseRawHtml, 0),
+                ),
+            );
+            $this->showCopy = false;
+            $this->flashMessage = sprintf('Copied page to "%s".', $targetKey->toString());
+        } catch (PageBuilderException $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
+    /**
+     * @return list<BlockInstance>
+     */
+    public function getSavedSections(): array
+    {
+        $this->denyUnless(PageBuilderPermissions::VIEW);
+
+        return $this->pageManager->listSections();
+    }
+
+    #[LiveAction]
+    public function saveBlockAsSection(#[LiveArg] string $blockId, #[LiveArg] string $name = ''): void
+    {
+        $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        $this->errorMessage = null;
+
+        $raw = $this->findRawBlockById($this->readBlocks(), $blockId);
+        if ($raw === null) {
+            $this->errorMessage = 'Block not found.';
+
+            return;
+        }
+
+        $sanitizedRaw = $this->sanitizeSingleBlockTree($this->cloneRawBlock($raw), $this->canUseRawHtml(), 0);
+        $cloned = BlockInstance::fromArray($sanitizedRaw);
+        $sectionName = trim($name) !== '' ? trim($name) : $this->getBlockLabel($cloned->type);
+
+        try {
+            $saved = $this->pageManager->saveSection($cloned, $sectionName, $this->currentUsername());
+            $this->flashMessage = sprintf('Saved section "%s".', $saved->note);
+        } catch (PageBuilderException $e) {
+            $this->errorMessage = $e->getMessage();
+        }
+    }
+
+    #[LiveAction]
+    public function insertSection(#[LiveArg] string $sectionId): void
+    {
+        $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        $this->errorMessage = null;
+
+        $section = $this->findSavedSection($sectionId);
+        if ($section === null) {
+            $this->errorMessage = 'Saved section not found.';
+
+            return;
+        }
+
+        $blocks = $this->readBlocks();
+        if (count($blocks) >= 200) {
+            $this->errorMessage = 'Maximum of 200 top-level blocks per page reached.';
+
+            return;
+        }
+
+        $raw = $this->cloneRawBlock($section->toArray());
+        $raw['note'] = '';
+        $upgraded = $this->upgradeBlockTree(BlockInstance::fromArray($raw))->toArray();
+        $sanitized = $this->sanitizeSingleBlockTree($upgraded, $this->canUseRawHtml(), 0);
+        if (($this->countTotalBlocks($blocks) + $this->countTotalBlocks([$sanitized])) > self::MAX_TOTAL_BLOCKS) {
+            $this->errorMessage = sprintf('Maximum of %d total blocks per page reached.', self::MAX_TOTAL_BLOCKS);
+
+            return;
+        }
+
+        $blocks[] = $sanitized;
+        $this->writeBlocks($blocks);
+        $this->selectedBlockId = (string) ($sanitized['id'] ?? '');
+        $this->flashMessage = sprintf('Inserted section "%s".', $section->note !== '' ? $section->note : $this->getBlockLabel($section->type));
+    }
+
+    #[LiveAction]
+    public function deleteSection(#[LiveArg] string $sectionId): void
+    {
+        $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        $this->pageManager->deleteSection($sectionId, $this->currentUsername());
+        $this->flashMessage = 'Removed saved section.';
+    }
+
+    #[LiveAction]
+    public function compareRevision(#[LiveArg] string $revisionId): void
+    {
+        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->comparingRevisionId = ($revisionId === '' || $this->comparingRevisionId === $revisionId)
+            ? null
+            : $revisionId;
+    }
+
+    /**
+     * @return array{revision: Revision, entries: list<array{status: string, id: string, type: string, label: string, fields: list<string>}>}|null
+     */
+    public function getRevisionDiff(): ?array
+    {
+        $this->denyUnless(PageBuilderPermissions::VIEW);
+        if ($this->comparingRevisionId === null || $this->comparingRevisionId === '') {
+            return null;
+        }
+
+        $revision = $this->pageManager->findRevision($this->pageKey(), $this->comparingRevisionId);
+        if ($revision === null) {
+            return null;
+        }
+
+        $differ = $this->differ ?? new BlockTreeDiffer();
+        $entries = [];
+        foreach ($differ->diff($revision->blocks, $this->getBlockInstances()) as $entry) {
+            $entries[] = [
+                'status' => $entry['status'],
+                'id' => $entry['id'],
+                'type' => $entry['type'],
+                'label' => $this->getBlockLabel($entry['type']),
+                'fields' => $entry['fields'],
+            ];
+        }
+
+        return [
+            'revision' => $revision,
+            'entries' => $entries,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $meta
+     */
+    private function loadPageMeta(array $meta): void
+    {
+        $normalized = PageMeta::normalize($meta);
+        $this->metaJson = json_encode(
+            $normalized !== [] ? $normalized : new \stdClass(),
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+        );
+    }
+
+    private function formatScheduleInput(?PageSchedule $schedule): ?string
+    {
+        if ($schedule === null) {
+            return null;
+        }
+
+        return $schedule->publishAt
+            ->setTimezone($this->dateTimeParser()->getTimezone())
+            ->format('Y-m-d\TH:i');
+    }
+
+    private function findSavedSection(string $sectionId): ?BlockInstance
+    {
+        foreach ($this->pageManager->listSections() as $section) {
+            if ($section->id === $sectionId) {
+                return $section;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $blocks
+     *
+     * @return array<string, mixed>|null
+     */
+    private function findRawBlockById(array $blocks, string $blockId, int $depth = 0): ?array
+    {
+        foreach ($blocks as $raw) {
+            if (($raw['id'] ?? '') === $blockId) {
+                return $raw;
+            }
+            if ($depth < $this->maxSlotDepth && isset($raw['slots']) && is_array($raw['slots'])) {
+                foreach ($raw['slots'] as $children) {
+                    if (!is_array($children)) {
+                        continue;
+                    }
+                    $found = $this->findRawBlockById($children, $blockId, $depth + 1);
+                    if ($found !== null) {
+                        return $found;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+}

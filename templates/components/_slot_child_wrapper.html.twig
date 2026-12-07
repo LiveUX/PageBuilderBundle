@@ -1,0 +1,33 @@
+<div class="pb-slot-child {{ not block.active ? 'pb-off' : '' }} {{ is_selected ? 'pb-selected' : '' }}" data-pb-child-id="{{ block.id }}">
+    <div class="pb-slot-child-bar">
+        <button
+            type="button"
+            class="pb-slot-child-title"
+            data-action="live#action"
+            data-live-action-param="selectBlock"
+            data-live-block-id-param="{{ block.id }}"
+            title="Edit block settings"
+        >
+            {{ label }}
+        </button>
+        <div class="pb-slot-child-actions">
+            {% if not block.locked %}
+                <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="moveBlock" data-live-block-id-param="{{ block.id }}" data-live-direction-param="-1" title="{{ pb_trans('page_builder.move_up', 'Move Up') }}" aria-label="{{ pb_trans('page_builder.move_up', 'Move Up') }}">↑</button>
+                <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="moveBlock" data-live-block-id-param="{{ block.id }}" data-live-direction-param="1" title="{{ pb_trans('page_builder.move_down', 'Move Down') }}" aria-label="{{ pb_trans('page_builder.move_down', 'Move Down') }}">↓</button>
+            {% endif %}
+            <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="duplicateBlock" data-live-block-id-param="{{ block.id }}" title="{{ pb_trans('page_builder.duplicate', 'Duplicate') }}" aria-label="{{ pb_trans('page_builder.duplicate', 'Duplicate') }}">⧉</button>
+            <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="toggleBlockActive" data-live-block-id-param="{{ block.id }}" title="{{ pb_trans('page_builder.toggle_visibility', 'Toggle Visibility') }}" aria-label="{{ pb_trans('page_builder.toggle_visibility', 'Toggle Visibility') }}">{{ block.active ? '👁' : '🚫' }}</button>
+            <button type="button" class="pb-fb-btn" data-action="live#action" data-live-action-param="selectBlock" data-live-block-id-param="{{ block.id }}" title="{{ pb_trans('page_builder.settings', 'Edit Settings') }}" aria-label="{{ pb_trans('page_builder.settings', 'Edit Settings') }}">⚙</button>
+            {% if not block.locked %}
+                <button type="button" class="pb-fb-btn pb-fb-del" data-action="live#action" data-live-action-param="removeBlock" data-live-block-id-param="{{ block.id }}" title="{{ pb_trans('page_builder.delete', 'Remove') }}" aria-label="{{ pb_trans('page_builder.delete', 'Remove') }}">✕</button>
+            {% endif %}
+        </div>
+    </div>
+    <div
+        class="pb-slot-child-body"
+        data-action="click->liveux--page-builder--canvas#onSelectChild"
+        data-block-id="{{ block.id }}"
+    >
+        {{ html|raw }}
+    </div>
+</div>

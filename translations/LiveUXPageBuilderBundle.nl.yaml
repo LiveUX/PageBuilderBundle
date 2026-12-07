@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 'Concept opslaan'
+    publish: Publiceren
+    outline: Lagen
+    settings: Instellingen
+    add_block: 'Blok toevoegen'
+    auditor: Pagina-auditor
+    empty_canvas: 'Nog geen secties. Voeg je eerste blok toe uit de bibliotheek.'
+    undo: 'Ongedaan maken'
+    unsaved: 'Niet opgeslagen'
+    history: Geschiedenis
+    json: JSON
+    layer_tree: Lagenboom
+    block_library: Blokkenbibliotheek
+    columns_slots: 'Kolommen / Slots'
+    visibility_schedule: 'Zichtbaarheid, Planning & Notitie'
+    restore: Herstellen
+    close: Sluiten
+    hierarchy:
+        search: Zoeken...
+        only_visible: 'Alleen zichtbare'
+        show_selected: 'Geselecteerde tonen'
+        hide_selected: 'Geselecteerde verbergen'
+        change_cover: 'Omslag wijzigen'
+    countdown:
+        days: Dagen
+        hours: Uur
+        minutes: Min
+        seconds: Sec
+    video:
+        play: 'Video afspelen'
+    picker:
+        search: Zoeken…
+        no_results: 'Geen resultaten.'
+        remove: Verwijderen
+    seo: SEO
+    seo_settings: 'Pagina-SEO & sociaal delen'
+    seo_title: Metatitel
+    seo_title_placeholder: 'Aangepaste <title> & og:title'
+    seo_description: Metabeschrijving
+    seo_description_placeholder: 'Korte samenvatting voor zoekmachines (120–160 tekens)'
+    seo_og_image: 'Deelafbeelding (og:image)'
+    seo_noindex: 'Verbergen voor zoekmachines (noindex, nofollow)'
+    schedule: Plannen
+    scheduled_publish: 'Geplande publicatie'
+    publish_at: 'Publiceren op'
+    schedule_btn: 'Publicatie plannen'
+    cancel_schedule: 'Planning annuleren'
+    schedule_hint: 'Bevriest het huidige concept en publiceert dit automatisch op het gekozen tijdstip.'
+    preview_link: Voorbeeldlink
+    preview_link_ready: 'Deelbare concept-voorbeeldlink'
+    copy_url: 'URL kopiëren'
+    copied: Gekopieerd!
+    open_preview: 'Voorbeeld openen'
+    copy_page: Kopiëren
+    copy_page_title: 'Pagina kopiëren naar andere code / taal / thema'
+    target_code: Doelpaginacode
+    target_locale: Doeltaal
+    target_theme: Doelthema
+    copy_page_btn: 'Paginakopie maken'
+    saved_sections: 'Opgeslagen secties'
+    save_as_section: 'Opslaan als herbruikbare sectie'
+    save_section_prompt: 'Sectienaam:'
+    delete_section: 'Opgeslagen sectie verwijderen'
+    pick_image: 'Afbeelding kiezen'
+    compare: Vergelijken
+    diff_title: 'Wijzigingen sinds v%version%'
+    diff_none: 'Geen verschillen met het huidige concept.'
+    diff_added: Toegevoegd
+    diff_removed: Verwijderd
+    diff_changed: Gewijzigd
+    diff_moved: Verplaatst
+    audience_role: 'Doelgroep / Rol'
+    utm_targeting: 'UTM / Query-voorwaarde'
+    form:
+        routes_hint: 'Importeer @LiveUXPageBuilderBundle/config/routes_public.php voor live inzendingen.'
+        submit_error: 'Formulier kon niet worden verzonden. Probeer opnieuw.'
+    ab:
+        empty_variant: 'Voeg blokken toe voor deze variant'
+    groups:
+        hero_banners: 'Hero & banners'
+        layout: Indeling
+        conversion: Conversie
+        content: Inhoud
+        trust_social_proof: 'Vertrouwen & reviews'
+        interactive: Interactief
+    blocks:
+        core_announcement: Aankondigingsbalk
+        core_hero_slider: Hero-slider
+        core_image_banner: Afbeeldingsbanner
+        core_columns: Kolommen-container
+        core_spacer: 'Tussenruimte / Scheidingslijn'
+        core_cta: 'Call-to-Action balk'
+        core_countdown: Aftelklok
+        core_rich_text: 'Rijke tekst / SEO-blok'
+        core_faq: FAQ-accordeon
+        core_video: 'Video insluiten'
+        core_raw_html: 'Aangepaste HTML'
+        core_feature_grid: Kenmerkenraster
+        core_testimonials: Beoordelingen
+        core_logo_cloud: Logobalk
+        core_form: Contactformulier
+        core_ab_test: A/B-testexperiment
+        core_navigation: Navigatiemenu
+    page: Pagina
+    unsaved_hint: 'U heeft niet-opgeslagen wijzigingen'
+    issue: melding
+    issues: meldingen
+    undo_hint: 'Laatste wijziging ongedaan maken (Ctrl+Z)'
+    viewport: Weergave
+    desktop: Desktop
+    tablet: Tablet
+    mobile: Mobiel
+    save_draft_hint: 'Concept opslaan (Ctrl+S)'
+    no_revisions: 'Nog geen gepubliceerde revisies. Klik op Publiceren om de eerste momentopname te maken.'
+    json_io: 'JSON Exporteren / Importeren'
+    import_json: 'JSON importeren'
+    auto_fix: 'Automatisch herstellen'
+    move_up: Omhoog
+    move_down: Omlaag
+    duplicate: Dupliceren
+    toggle_visibility: 'Zichtbaarheid wisselen'
+    toggle_lock: 'Vergrendelen / Ontgrendelen'
+    delete: Verwijderen
+    show_on_desktop: 'Tonen op desktop'
+    show_on_mobile: 'Tonen op mobiel'
+    schedule_start: 'Startdatum (JJJJ-MM-DD)'
+    schedule_end: 'Einddatum (JJJJ-MM-DD)'
+    editorial_note: 'Redactionele notitie'
+    editorial_note_placeholder: 'Interne teamnotitie...'
+    flash:
+        undone: 'Laatste wijziging ongedaan gemaakt.'
+        block_added: 'Blok "%label%" toegevoegd.'
+        slot_block_added: '"%label%" toegevoegd aan %slot%.'
+        block_duplicated: 'Blok gedupliceerd.'
+        item_added: 'Item toegevoegd.'
+        json_imported: '%count% blokken uit JSON geïmporteerd.'
+        autofix_applied: 'Automatische auditcorrectie toegepast.'
+        draft_saved: 'Concept opgeslagen (v%version%).'
+        published: 'Pagina gepubliceerd als v%version%!'
+        revision_restored: 'Revisie hersteld naar concept (v%version%).'
+    nav:
+        edit_inline: 'Menu hier bewerken'
+        open_fullscreen: 'Openen op volledig scherm'
+        quick_create_title: 'Nieuw menu maken'
+        quick_create_placeholder: 'bijv. Footerlinks'
+        create_and_edit: 'Maken en bewerken'
+        modal_title: Menu-editor
+        flash_created: 'Menu "%name%" aangemaakt. Voeg hieronder links toe.'
+        flash_saved: 'Menu "%code%" opgeslagen en canvas bijgewerkt.'
+        source_label: PageBuilder-pagina’s
+        menu: Menu
+        select_menu: '— Selecteer menu —'
+        heading: 'Koptekst (optioneel)'
+        layout: Indeling
+        layout_horizontal: 'Horizontale balk'
+        layout_vertical: 'Verticale lijst'
+        layout_pills: Pills
+        layout_footer_columns: Footerkolommen
+        max_depth: 'Max. diepte'
+        show_badges: 'Itembadges tonen'
+        empty_items: 'Menu "%code%" bevat geen zichtbare items.'
+        select_hint: 'Selecteer een MenuBuilder-menu in het instellingenpaneel.'
+        audit_not_selected: 'Er is geen menu geselecteerd in het navigatiemenublok.'
+        audit_not_allowed: 'Menu "%code%" staat niet in liveux_page_builder.menu_builder.allowed_menus.'
+        audit_missing: 'Het gekoppelde MenuBuilder-menu "%code%" bestaat niet.'
+        audit_empty: 'Het gekoppelde MenuBuilder-menu "%code%" bevat geen items.'
+        create_error: 'Menu kon niet worden aangemaakt. Probeer het opnieuw.'
+    block_descriptions:
+        core_announcement: 'Smalle bovenbalk voor acties of mededelingen met optionele link.'
+        core_hero_slider: 'Responsieve slider over de volle breedte met mobiele afbeelding en LCP-optimalisatie.'
+        core_image_banner: 'Klikbare responsieve banner met optionele mobiele afbeelding en automatische LCP-prioriteit.'
+        core_columns: 'Responsieve 2- of 3-koloms container voor geneste blokken (max. diepte 2).'
+        core_navigation: 'Toont een LiveUX MenuBuilder-menu (horizontaal, lijst, pills of footerkolommen).'
+        core_spacer: 'Verticale ruimte tussen secties met optionele scheidingslijn.'
+        core_cta: 'Actiebanner met titel, subtitel en primaire knop.'
+        core_countdown: 'Live afteltimer die automatisch verbergt of een bericht toont na afloop.'
+        core_rich_text: 'Geschoond redactioneel of SEO-tekstblok.'
+        core_faq: 'Toegankelijke FAQ-accordeon zonder JS met optionele schema.org FAQPage-markup.'
+        core_video: 'YouTube, Vimeo of MP4/WebM-video met klik-om-te-laden gevel (geen scripts/cookies vooraf).'
+        core_raw_html: 'Rechtenbeveiligde HTML of toegestaan embedblok (afgeschermd in de editor).'
+        core_feature_grid: 'Raster met icoon + titel + tekst voor voordelen, diensten of keurmerken.'
+        core_testimonials: 'Klantbeoordelingen met sterren, avatar, naam en functie.'
+        core_logo_cloud: 'Partner-, klant- of perslogo’s met links en grijstinten-hovereffect.'
+        core_form: 'Configureerbaar formulierblok (stuurt PageFormSubmittedEvent; CSRF & honeypot beveiligd).'
+        core_ab_test: 'Verdeelt bezoekers consistent over Variant A en B met klikattributie.'
+    confirm_unsaved: 'U heeft niet-opgeslagen wijzigingen. Deze pagina toch verlaten?'
+    prompt_image_url: 'Afbeeldings-URL of pad:'
+    prompt_cover_url: 'Omslagafbeelding-URL of pad:'
+    logo_cloud:
+        partner_link: Partnerlogo

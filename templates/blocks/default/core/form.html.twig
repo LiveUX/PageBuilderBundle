@@ -1,0 +1,84 @@
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-form-card">
+    {% if data.title is not empty or data.subtitle is not empty %}
+        <div class="pb-core-form-head">
+            {% if data.title is not empty %}<h3>{{ data.title }}</h3>{% endif %}
+            {% if data.subtitle is not empty %}<p>{{ data.subtitle }}</p>{% endif %}
+        </div>
+    {% endif %}
+
+    {% if is_editor|default(false) and data.actionUrl is empty %}
+        <div class="pb-muted">
+            {{ pb_trans('page_builder.form.routes_hint', 'Mount @LiveUXPageBuilderBundle/config/routes_public.php to enable live submissions.') }}
+        </div>
+    {% endif %}
+
+    <form
+        class="pb-core-form"
+        method="post"
+        action="{{ data.actionUrl|default('#') }}"
+        data-pb-form="{{ is_editor|default(false) ? '0' : '1' }}"
+        data-pb-form-name="{{ data.formName }}"
+        data-pb-error-fallback="{{ pb_trans('page_builder.form.submit_error', 'Could not submit the form. Please try again.') }}"
+    >
+        <input type="hidden" name="_pb_page" value="{{ data.pageKey }}">
+        <input type="hidden" name="_pb_block" value="{{ block.id }}">
+        {% if data.csrfToken is not empty %}
+            <input type="hidden" name="_pb_token" value="{{ data.csrfToken }}">
+        {% endif %}
+        <div class="pb-core-form-hp" aria-hidden="true">
+            <label>Website <input type="text" name="_pb_hp" tabindex="-1" autocomplete="off"></label>
+        </div>
+
+        {% for field in data.fields|default([]) %}
+            {% set inputId = 'pb-form-' ~ block.id ~ '-' ~ field.name %}
+            <div class="pb-field">
+                <label for="{{ inputId }}">
+                    {{ field.label }}{% if field.required %} <span aria-hidden="true">*</span>{% endif %}
+                </label>
+                {% if field.type == 'textarea' %}
+                    <textarea
+                        id="{{ inputId }}"
+                        name="{{ field.name }}"
+                        class="pb-textarea"
+                        placeholder="{{ field.placeholder }}"
+                        {% if field.required %}required{% endif %}
+                        {% if is_editor|default(false) %}disabled{% endif %}
+                    ></textarea>
+                {% elseif field.type == 'select' %}
+                    <select
+                        id="{{ inputId }}"
+                        name="{{ field.name }}"
+                        class="pb-input"
+                        {% if field.required %}required{% endif %}
+                        {% if is_editor|default(false) %}disabled{% endif %}
+                    >
+                        {% if field.placeholder is not empty %}
+                            <option value="">{{ field.placeholder }}</option>
+                        {% endif %}
+                        {% for choice in field.options|default([]) %}
+                            <option value="{{ choice }}">{{ choice }}</option>
+                        {% endfor %}
+                    </select>
+                {% else %}
+                    <input
+                        id="{{ inputId }}"
+                        type="{{ field.type }}"
+                        name="{{ field.name }}"
+                        class="pb-input"
+                        placeholder="{{ field.placeholder }}"
+                        {% if field.required %}required{% endif %}
+                        {% if is_editor|default(false) %}disabled{% endif %}
+                    />
+                {% endif %}
+            </div>
+        {% endfor %}
+
+        <div class="pb-core-form-status" data-pb-form-status role="status" aria-live="polite" hidden></div>
+
+        <div>
+            <button type="submit" class="pb-btn pb-btn-primary" {% if is_editor|default(false) %}disabled{% endif %}>
+                {{ data.submitLabel|default('Send Message') }}
+            </button>
+        </div>
+    </form>
+</section>

@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 保存草稿
+    publish: 发布
+    outline: 图层
+    settings: 设置
+    add_block: 添加区块
+    auditor: 页面检测器
+    empty_canvas: 暂无区块。请从区块库添加第一个区块。
+    undo: 撤销
+    unsaved: 未保存
+    history: 历史记录
+    json: JSON
+    layer_tree: 图层树
+    block_library: 区块库
+    columns_slots: '分栏 / 插槽'
+    visibility_schedule: 可见性、排期与备注
+    restore: 恢复
+    close: 关闭
+    hierarchy:
+        search: 搜索...
+        only_visible: 仅显示可见项
+        show_selected: 显示所选
+        hide_selected: 隐藏所选
+        change_cover: 更换封面
+    countdown:
+        days: 天
+        hours: 时
+        minutes: 分
+        seconds: 秒
+    video:
+        play: 播放视频
+    picker:
+        search: 搜索…
+        no_results: 未找到匹配项。
+        remove: 移除
+    seo: SEO
+    seo_settings: '页面 SEO 与社交分享'
+    seo_title: 'Meta 标题'
+    seo_title_placeholder: '自定义页面 <title> 和 og:title'
+    seo_description: 'Meta 描述'
+    seo_description_placeholder: '供搜索引擎和社交分享展示的简短摘要（120–160 字符）'
+    seo_og_image: '社交分享图片 (og:image)'
+    seo_noindex: '禁止搜索引擎索引 (noindex, nofollow)'
+    schedule: 定时发布
+    scheduled_publish: 定时发布
+    publish_at: 发布时间
+    schedule_btn: 设定定时发布
+    cancel_schedule: 取消定时
+    schedule_hint: 冻结当前草稿并在设定时间自动生效。
+    preview_link: 预览链接
+    preview_link_ready: 可分享的草稿预览链接
+    copy_url: 复制链接
+    copied: 已复制！
+    open_preview: 打开预览
+    copy_page: 复制
+    copy_page_title: '将页面复制到其他代码 / 语言 / 主题'
+    target_code: 目标页面代码
+    target_locale: 目标语言
+    target_theme: 目标主题
+    copy_page_btn: 创建页面副本
+    saved_sections: 已保存区块
+    save_as_section: 保存为可复用区块
+    save_section_prompt: 区块名称：
+    delete_section: 删除已保存区块
+    pick_image: '选择图片'
+    compare: 对比
+    diff_title: '自 v%version% 以来的变更'
+    diff_none: 与当前草稿无差异。
+    diff_added: 新增
+    diff_removed: 移除
+    diff_changed: 修改
+    diff_moved: 移动
+    audience_role: '受众 / 角色'
+    utm_targeting: 'UTM / 查询条件'
+    form:
+        routes_hint: '引入 @LiveUXPageBuilderBundle/config/routes_public.php 以启用表单提交。'
+        submit_error: 表单提交失败，请重试。
+    ab:
+        empty_variant: 为此变体添加区块
+    groups:
+        hero_banners: 首屏与横幅
+        layout: 布局
+        conversion: 转化
+        content: 内容
+        trust_social_proof: 信任与背书
+        interactive: 互动
+    blocks:
+        core_announcement: 公告栏
+        core_hero_slider: 首屏轮播
+        core_image_banner: 图片横幅
+        core_columns: 分栏容器（插槽）
+        core_spacer: '间距 / 分隔线'
+        core_cta: '行动号召条 (CTA)'
+        core_countdown: 倒计时
+        core_rich_text: '富文本 / SEO 区块'
+        core_faq: 常见问题折叠
+        core_video: 视频嵌入
+        core_raw_html: '自定义 HTML'
+        core_feature_grid: '特性 / 信任网格'
+        core_testimonials: 客户评价
+        core_logo_cloud: '品牌 Logo 墙'
+        core_form: '联系 / 自定义表单'
+        core_ab_test: 'A/B 测试实验'
+        core_navigation: 导航菜单
+    page: 页面
+    unsaved_hint: 您有未保存的更改
+    issue: 项提示
+    issues: 项提示
+    undo_hint: '撤销上一步更改 (Ctrl+Z)'
+    viewport: 视口
+    desktop: 桌面端
+    tablet: 平板
+    mobile: 移动端
+    save_draft_hint: '保存草稿 (Ctrl+S)'
+    no_revisions: 尚无已发布的版本。点击“发布”创建首个快照。
+    json_io: 'JSON 导出 / 导入'
+    import_json: '导入 JSON'
+    auto_fix: 自动修复
+    move_up: 上移
+    move_down: 下移
+    duplicate: 复制
+    toggle_visibility: 切换可见性
+    toggle_lock: '锁定 / 解锁'
+    delete: 删除
+    show_on_desktop: 在桌面端显示
+    show_on_mobile: 在移动端显示
+    schedule_start: '开始日期 (YYYY-MM-DD)'
+    schedule_end: '结束日期 (YYYY-MM-DD)'
+    editorial_note: 编辑备注
+    editorial_note_placeholder: 团队内部备注...
+    flash:
+        undone: 已撤销上一步更改。
+        block_added: 已添加“%label%”区块。
+        slot_block_added: '已将“%label%”添加到 %slot%。'
+        block_duplicated: 区块已复制。
+        item_added: 已添加项目。
+        json_imported: '已从 JSON 导入 %count% 个区块。'
+        autofix_applied: 已应用自动审计修复。
+        draft_saved: '草稿已保存 (v%version%)。'
+        published: '页面已发布为 v%version%！'
+        revision_restored: '版本已恢复至草稿 (v%version%)。'
+    nav:
+        edit_inline: 在此编辑菜单
+        open_fullscreen: 全屏打开
+        quick_create_title: 新建菜单
+        quick_create_placeholder: 例如：页脚链接
+        create_and_edit: 创建并编辑
+        modal_title: 菜单编辑器
+        flash_created: 已创建菜单“%name%”。请在下方添加链接。
+        flash_saved: 菜单“%code%”已保存并更新画布。
+        source_label: 'PageBuilder 页面'
+        menu: 菜单
+        select_menu: '— 选择菜单 —'
+        heading: 标题（可选）
+        layout: 布局
+        layout_horizontal: 横向导航栏
+        layout_vertical: 纵向列表
+        layout_pills: 胶囊按钮
+        layout_footer_columns: 页脚分栏
+        max_depth: 最大层级
+        show_badges: 显示徽章
+        empty_items: 菜单“%code%”没有可见项目。
+        select_hint: '请在区块设置面板中选择一个 MenuBuilder 菜单。'
+        audit_not_selected: 导航菜单区块尚未选择菜单。
+        audit_not_allowed: '菜单“%code%”未列入 liveux_page_builder.menu_builder.allowed_menus。'
+        audit_missing: '所引用的 MenuBuilder 菜单“%code%”不存在。'
+        audit_empty: '所引用的 MenuBuilder 菜单“%code%”为空。'
+        create_error: 无法创建菜单，请重试。
+    block_descriptions:
+        core_announcement: 带可选链接的顶部窄幅活动或公告条。
+        core_hero_slider: '支持移动端图片与 LCP 优化的响应式全宽轮播图。'
+        core_image_banner: '支持移动端图片与自动 LCP 优先级的响应式可点击横幅。'
+        core_columns: '支持嵌套插槽区块的响应式 2 栏或 3 栏容器（最大深度 2）。'
+        core_navigation: '渲染 LiveUX MenuBuilder 菜单（横向栏、列表、胶囊或页脚分栏）。'
+        core_spacer: 带可选分隔线的区块垂直留白。
+        core_cta: 包含标题、副标题和主按钮的行动号召横幅。
+        core_countdown: 实时活动倒计时，截止后自动隐藏或显示提示消息。
+        core_rich_text: '经安全过滤的富文本或 SEO 内容区块。'
+        core_faq: '无 JS 可访问问答折叠面板，支持 schema.org FAQPage 结构化数据。'
+        core_video: '支持点击加载门面的 YouTube、Vimeo 或 MP4/WebM 视频（播放前零脚本和 Cookie）。'
+        core_raw_html: '受权限保护的自定义 HTML 或白名单嵌入区块（编辑器内沙箱隔离）。'
+        core_feature_grid: 适用于优势卖点、服务或信任保障的图标+标题+文案网格。
+        core_testimonials: 包含星级评分、头像、姓名与职位的客户评价卡片。
+        core_logo_cloud: 带链接和灰度悬停效果的合作伙伴、客户或媒体徽标展示。
+        core_form: '可配置表单区块（触发 PageFormSubmittedEvent；受 CSRF 与蜜罐保护）。'
+        core_ab_test: '将访客持久分配至 A/B 变体插槽并归因统计点击的实验区块。'
+    confirm_unsaved: 您有未保存的更改，确定要离开此页面吗？
+    prompt_image_url: '图片 URL 或路径：'
+    prompt_cover_url: '封面图片 URL 或路径：'
+    logo_cloud:
+        partner_link: 合作伙伴徽标

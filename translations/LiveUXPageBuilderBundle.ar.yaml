@@ -1,0 +1,191 @@
+page_builder:
+    save_draft: 'حفظ المسودة'
+    publish: نشر
+    outline: الطبقات
+    settings: الإعدادات
+    add_block: 'إضافة قسم'
+    auditor: 'مدقق الصفحة'
+    empty_canvas: 'لا توجد أقسام بعد. أضف أول قسم من المكتبة.'
+    undo: تراجع
+    unsaved: 'غير محفوظ'
+    history: السجل
+    json: JSON
+    layer_tree: 'شجرة الطبقات'
+    block_library: 'مكتبة العناصر'
+    columns_slots: 'الأعمدة / الخانات'
+    visibility_schedule: 'الظهور والجدولة والملاحظات'
+    restore: استعادة
+    close: إغلاق
+    hierarchy:
+        search: بحث...
+        only_visible: 'المرئية فقط'
+        show_selected: 'إظهار المحدد'
+        hide_selected: 'إخفاء المحدد'
+        change_cover: 'تغيير الغلاف'
+    countdown:
+        days: أيام
+        hours: ساعات
+        minutes: دقائق
+        seconds: ثوانٍ
+    video:
+        play: 'تشغيل الفيديو'
+    picker:
+        search: بحث…
+        no_results: 'لا توجد نتائج.'
+        remove: إزالة
+    seo: SEO
+    seo_settings: 'إعدادات SEO والمشاركة الاجتماعية'
+    seo_title: 'عنوان الميتا'
+    seo_title_placeholder: 'عنوان مخصص لـ <title> و og:title'
+    seo_description: 'وصف الميتا'
+    seo_description_placeholder: 'ملخص موجز لمحركات البحث (120–160 حرفاً)'
+    seo_og_image: 'صورة المشاركة الاجتماعية (og:image)'
+    seo_noindex: 'إخفاء عن محركات البحث (noindex, nofollow)'
+    schedule: جدولة
+    scheduled_publish: 'نشر مجدول'
+    publish_at: 'النشر في'
+    schedule_btn: 'جدولة النشر'
+    cancel_schedule: 'إلغاء الجدولة'
+    schedule_hint: 'يجمد المسودة الحالية ويعرضها تلقائياً في الوقت المحدد.'
+    preview_link: 'رابط المعاينة'
+    preview_link_ready: 'رابط معاينة المسودة القابل للمشاركة'
+    copy_url: 'نسخ الرابط'
+    copied: 'تم النسخ!'
+    open_preview: 'فتح المعاينة'
+    copy_page: نسخ
+    copy_page_title: 'نسخ الصفحة إلى رمز / لغة / قالب آخر'
+    target_code: 'رمز الصفحة الهدف'
+    target_locale: 'اللغة الهدف'
+    target_theme: 'القالب الهدف'
+    copy_page_btn: 'إنشاء نسخة من الصفحة'
+    saved_sections: 'الأقسام المحفوظة'
+    save_as_section: 'حفظ كقسم قابل لإعادة الاستخدام'
+    save_section_prompt: 'اسم القسم:'
+    delete_section: 'حذف القسم المحفوظ'
+    pick_image: 'اختر صورة'
+    compare: مقارنة
+    diff_title: 'التغييرات منذ الإصدار v%version%'
+    diff_none: 'لا توجد اختلافات عن المسودة الحالية.'
+    diff_added: مضاف
+    diff_removed: محذوف
+    diff_changed: معدّل
+    diff_moved: منقول
+    audience_role: 'الجمهور / الدور'
+    utm_targeting: 'شرط UTM / الاستعلام'
+    form:
+        routes_hint: 'قم بربط @LiveUXPageBuilderBundle/config/routes_public.php لتفعيل الإرسال المباشر.'
+        submit_error: 'تعذر إرسال النموذج. يرجى المحاولة مرة أخرى.'
+    ab:
+        empty_variant: 'أضف كتلاً لهذا المتغير'
+    groups:
+        hero_banners: 'البانرات والواجهة'
+        layout: التخطيط
+        conversion: التحويل
+        content: المحتوى
+        trust_social_proof: 'الثقة وآراء العملاء'
+        interactive: تفاعلي
+    blocks:
+        core_announcement: 'شريط الإعلانات'
+        core_hero_slider: 'عارض شرائح رئيسي'
+        core_image_banner: 'بانر صورة'
+        core_columns: 'حاوية الأعمدة'
+        core_spacer: 'مسافة / فاصل'
+        core_cta: 'شريط الدعوة لاتخاذ إجراء'
+        core_countdown: 'مؤقت العد التنازلي'
+        core_rich_text: 'نص منسق / SEO'
+        core_faq: 'الأسئلة الشائعة'
+        core_video: 'تضمين فيديو'
+        core_raw_html: 'HTML مخصص'
+        core_feature_grid: 'شبكة المزايا'
+        core_testimonials: 'آراء العملاء'
+        core_logo_cloud: 'شريط الشعارات'
+        core_form: 'نموذج تواصل مخصص'
+        core_ab_test: 'تجربة اختبار A/B'
+        core_navigation: 'قائمة التنقل'
+    page: الصفحة
+    unsaved_hint: 'لديك تغييرات غير محفوظة'
+    issue: ملاحظة
+    issues: ملاحظات
+    undo_hint: 'تراجع عن آخر تعديل (Ctrl+Z)'
+    viewport: المعاينة
+    desktop: 'سطح المكتب'
+    tablet: 'جهاز لوحي'
+    mobile: الجوال
+    save_draft_hint: 'حفظ المسودة (Ctrl+S)'
+    no_revisions: 'لا توجد إصدارات منشورة بعد. انقر فوق نشر لإنشاء أول نسخة محفوظة.'
+    json_io: 'تصدير / استيراد JSON'
+    import_json: 'استيراد JSON'
+    auto_fix: 'إصلاح تلقائي'
+    move_up: 'نقل لأعلى'
+    move_down: 'نقل لأسفل'
+    duplicate: تكرار
+    toggle_visibility: 'تبديل الظهور'
+    toggle_lock: 'قفل / إلغاء القفل'
+    delete: حذف
+    show_on_desktop: 'إظهار على سطح المكتب'
+    show_on_mobile: 'إظهار على الجوال'
+    schedule_start: 'تاريخ البدء (YYYY-MM-DD)'
+    schedule_end: 'تاريخ الانتهاء (YYYY-MM-DD)'
+    editorial_note: 'ملاحظة تحريرية'
+    editorial_note_placeholder: 'ملاحظة داخلية للفريق...'
+    flash:
+        undone: 'تم التراجع عن آخر تعديل.'
+        block_added: 'تمت إضافة المكون "%label%".'
+        slot_block_added: 'تمت إضافة "%label%" إلى %slot%.'
+        block_duplicated: 'تم تكرار المكون.'
+        item_added: 'تمت إضافة العنصر.'
+        json_imported: 'تم استيراد %count% مكونات من JSON.'
+        autofix_applied: 'تم تطبيق الإصلاح التلقائي.'
+        draft_saved: 'تم حفظ المسودة (v%version%).'
+        published: 'تم نشر الصفحة بالإصدار v%version%!'
+        revision_restored: 'تمت استعادة النسخة إلى المسودة (v%version%).'
+    nav:
+        edit_inline: 'تعديل القائمة هنا'
+        open_fullscreen: 'فتح بملء الشاشة'
+        quick_create_title: 'إنشاء قائمة جديدة'
+        quick_create_placeholder: 'مثال: روابط التذييل'
+        create_and_edit: 'إنشاء وتعديل'
+        modal_title: 'محرر القوائم'
+        flash_created: 'تم إنشاء القائمة "%name%". أضف الروابط أدناه.'
+        flash_saved: 'تم حفظ القائمة "%code%" وتحديث اللوحة.'
+        source_label: 'صفحات PageBuilder'
+        menu: القائمة
+        select_menu: '— اختر قائمة —'
+        heading: 'العنوان (اختياري)'
+        layout: التخطيط
+        layout_horizontal: 'شريط أفقي'
+        layout_vertical: 'قائمة عمودية'
+        layout_pills: 'أزرار دائرية'
+        layout_footer_columns: 'أعمدة التذييل'
+        max_depth: 'أقصى عمق'
+        show_badges: 'عرض شارات العناصر'
+        empty_items: 'لا تحتوي القائمة "%code%" على عناصر مرئية.'
+        select_hint: 'اختر قائمة MenuBuilder من لوحة إعدادات المكون.'
+        audit_not_selected: 'لم يتم تحديد قائمة في مكون قائمة التنقل.'
+        audit_not_allowed: 'القائمة "%code%" غير مسموح بها ضمن liveux_page_builder.menu_builder.allowed_menus.'
+        audit_missing: 'القائمة المرتبطة "%code%" غير موجودة في MenuBuilder.'
+        audit_empty: 'القائمة المرتبطة "%code%" لا تحتوي على عناصر.'
+        create_error: 'تعذر إنشاء القائمة. يرجى المحاولة مرة أخرى.'
+    block_descriptions:
+        core_announcement: 'شريط علوي رفيع للحملات أو الإشعارات مع رابط اختياري.'
+        core_hero_slider: 'سلايدر متجاوب بعرض كامل مع صورة للجوال وتحسين LCP.'
+        core_image_banner: 'بانر متجاوب قابل للنقر مع صورة جوال اختيارية وأولوية تحميل LCP تلقائية.'
+        core_columns: 'حاوية متجاوبة بعمودين أو ثلاثة أعمدة تدعم المكونات المتداخلة (بعمق أقصى 2).'
+        core_navigation: 'يعرض قائمة LiveUX MenuBuilder (شريط أفقي، قائمة عمودية، أزرار، أو أعمدة تذييل).'
+        core_spacer: 'مسافة عمودية بين الأقسام مع خط فاصل اختياري.'
+        core_cta: 'شريط دعوة لاتخاذ إجراء مع عنوان ووصف وزر أساسي.'
+        core_countdown: 'عداد تنازلي مباشر للحملات يختفي تلقائيًا أو يعرض رسالة عند انتهاء المهلة.'
+        core_rich_text: 'مكون نص تحريري أو تحسين محركات البحث مُعقّم بأمان.'
+        core_faq: 'قائمة أسئلة وأجوبة قابلة للطي متوافقة مع إمكانية الوصول وبيانات schema.org FAQPage.'
+        core_video: 'مشغل YouTube أو Vimeo أو MP4/WebM بواجهة تحميل عند النقر دون تحميل نصوص أو كوكيز مسبقًا.'
+        core_raw_html: 'مكون HTML محمي بالصلاحيات أو تضمين مسموح به (معزول في المحرر).'
+        core_feature_grid: 'شبكة أيقونة + عنوان + وصف للمزايا أو الخدمات أو شارات الثقة.'
+        core_testimonials: 'بطاقات آراء العملاء مع تقييم بالنجوم وصورة شخصية والاسم والمسمى.'
+        core_logo_cloud: 'شعارات الشركاء أو العملاء مع روابط اختيارية وتأثير تدرج الرمادي.'
+        core_form: 'مكون نموذج قابل للتخصيص (يرسل PageFormSubmittedEvent؛ محمي بـ CSRF وحقل خفي).'
+        core_ab_test: 'يوزع الزوار بثبات بين النسخة A والنسخة B مع تتبع النقرات.'
+    confirm_unsaved: 'لديك تغييرات غير محفوظة. هل تريد مغادرة هذه الصفحة على أي حال؟'
+    prompt_image_url: 'رابط أو مسار الصورة:'
+    prompt_cover_url: 'رابط أو مسار صورة الغلاف:'
+    logo_cloud:
+        partner_link: 'شعار الشريك'

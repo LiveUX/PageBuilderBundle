@@ -1,0 +1,13 @@
+<section data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-cta">
+    <div>
+        {% if data.title %}<h3>{{ data.title }}</h3>{% endif %}
+        {% if data.subtitle %}<p>{{ data.subtitle }}</p>{% endif %}
+    </div>
+    {% if data.buttonLabel and data.buttonUrl %}
+        <a
+            href="{{ is_editor|default(false) ? '#' : data.buttonUrl }}"
+            class="pb-btn pb-btn-primary"
+            {% if is_editor|default(false) %}data-pb-editor-inert="1"{% endif %}
+        >{{ data.buttonLabel }} →</a>
+    {% endif %}
+</section>

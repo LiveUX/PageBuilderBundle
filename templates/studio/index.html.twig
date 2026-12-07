@@ -1,0 +1,79 @@
+{% extends '@LiveUXPageBuilder/studio/layout.html.twig' %}
+
+{% block title %}Pages — LiveUX PageBuilder Studio{% endblock %}
+
+{% block content %}
+<div class="pb-root pb-studio-grid">
+    <section class="pb-studio-card">
+        <h1 class="pb-studio-h1">Managed Pages</h1>
+        <p class="pb-studio-sub">Open any page in the visual editor or create a new one on the right.</p>
+
+        {% if pages is empty %}
+            <div class="pb-empty">
+                No pages created yet. Start with <strong>home</strong> on the right!
+            </div>
+        {% else %}
+            <div class="pb-studio-page-list">
+                {% for key in pages %}
+                    <div class="pb-studio-page-row">
+                        <div>
+                            <strong class="pb-studio-page-code">{{ key.code }}</strong>
+                            <div class="pb-studio-page-meta">
+                                locale: <code>{{ key.locale }}</code> · theme: <code>{{ key.theme }}</code> · channel: <code>{{ key.channel }}</code>
+                            </div>
+                        </div>
+                        <a
+                            href="{{ path('liveux_page_builder_studio_edit', { code: key.code, locale: key.locale, theme: key.theme, channel: key.channel }) }}"
+                            class="pb-btn pb-btn-primary pb-studio-link-btn"
+                        >
+                            Edit Visually →
+                        </a>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if hierarchy_providers is not empty %}
+            <h2 class="pb-studio-h2">Visual Hierarchy Sorters</h2>
+            <div class="pb-studio-nav-actions pb-studio-wrap">
+                {% for alias, meta in hierarchy_providers %}
+                    <a
+                        href="{{ path('liveux_page_builder_studio_hierarchy', { provider: alias }) }}"
+                        class="pb-btn pb-studio-link-btn"
+                    >
+                        {{ meta.label }} (<code>{{ alias }}</code>) →
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </section>
+
+    <aside class="pb-studio-card">
+        <h2 class="pb-studio-h2 pb-studio-h2-top">+ Create or Open Page</h2>
+        <form method="post" class="pb-studio-form">
+            {% if csrf_token_open|default('') is not empty %}
+                <input type="hidden" name="_token" value="{{ csrf_token_open }}" />
+            {% endif %}
+            <div class="pb-field">
+                <label for="pb_code">Page Code (slug)</label>
+                <input id="pb_code" name="code" class="pb-input" value="home" placeholder="home, about, landing_summer" required />
+            </div>
+            <div class="pb-field">
+                <label for="pb_locale">Locale</label>
+                <input id="pb_locale" name="locale" class="pb-input" value="default" placeholder="default, en, tr" />
+            </div>
+            <div class="pb-field">
+                <label for="pb_theme">Theme</label>
+                <input id="pb_theme" name="theme" class="pb-input" value="default" placeholder="default" />
+            </div>
+            <div class="pb-field">
+                <label for="pb_channel">Channel</label>
+                <input id="pb_channel" name="channel" class="pb-input" value="default" placeholder="default, b2b, b2c" />
+            </div>
+            <button type="submit" class="pb-btn pb-btn-primary pb-btn-center">
+                Open Visual Editor →
+            </button>
+        </form>
+    </aside>
+</div>
+{% endblock %}
