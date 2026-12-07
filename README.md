@@ -8,6 +8,7 @@
 
 <p align="center">
   <a href="https://liveux.github.io/PageBuilderBundle/"><img src="https://img.shields.io/badge/Live_Demo-Try_in_Browser_(Zero_Backend)-0EA5E9?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Interactive Live Demo"></a>
+  <a href="https://www.youtube.com/watch?v=V1rEFFZAdB8"><img src="https://img.shields.io/badge/YouTube-1080p_Showcase-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube 1080p Showcase"></a>
   <a href="https://packagist.org/packages/liveux/page-builder-bundle"><img src="https://img.shields.io/badge/PHP-8.3%2B-777BB4?style=for-the-badge&logo=php&logoColor=white" alt="PHP 8.3+"></a>
   <a href="https://symfony.com"><img src="https://img.shields.io/badge/Symfony-6.4%20%7C%207.2%20%7C%208.x-000000?style=for-the-badge&logo=symfony&logoColor=white" alt="Symfony 6.4 / 7.2 / 8.x"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge" alt="MIT License"></a>
