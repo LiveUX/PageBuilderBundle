@@ -25,6 +25,7 @@ use LiveUX\PageBuilderBundle\Contract\EntityPickerProviderInterface;
 use LiveUX\PageBuilderBundle\Contract\PageStorageInterface;
 use LiveUX\PageBuilderBundle\Contract\VisibilityRuleInterface;
 use LiveUX\PageBuilderBundle\DependencyInjection\Compiler\HierarchyProviderPass;
+use LiveUX\PageBuilderBundle\DependencyInjection\Compiler\LiveUXProfilerHubPass;
 use LiveUX\PageBuilderBundle\DependencyInjection\Compiler\PageBlockPass;
 use LiveUX\PageBuilderBundle\DependencyInjection\Configuration;
 use LiveUX\PageBuilderBundle\Renderer\PageRenderer;
@@ -35,6 +36,7 @@ use LiveUX\PageBuilderBundle\Storage\JsonFileStorage;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ChildDefinition;
+use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
@@ -43,7 +45,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 final class PageBuilderBundle extends AbstractBundle
 {
-    public const string VERSION = '0.1.0';
+    public const string VERSION = '0.1.1';
 
     protected string $extensionAlias = Configuration::ALIAS;
 
@@ -57,6 +59,7 @@ final class PageBuilderBundle extends AbstractBundle
         parent::build($container);
         $container->addCompilerPass(new PageBlockPass());
         $container->addCompilerPass(new HierarchyProviderPass());
+        $container->addCompilerPass(new LiveUXProfilerHubPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 10);
     }
 
     public function configure(DefinitionConfigurator $definition): void

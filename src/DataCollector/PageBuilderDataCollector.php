@@ -117,4 +117,37 @@ final class PageBuilderDataCollector extends AbstractDataCollector
     {
         return is_array($this->data['hierarchy_providers'] ?? null) ? $this->data['hierarchy_providers'] : [];
     }
+
+    /**
+     * @return array{
+     *     label: string,
+     *     shortLabel: string,
+     *     version: string,
+     *     count: int,
+     *     badge: ?string,
+     *     status: string,
+     *     metrics: list<array{label: string, value: string}>,
+     * }
+     */
+    public function getLiveuxProfilerSummary(): array
+    {
+        $renderedCount = $this->getRenderedCount();
+        $totalRenderMs = $this->getTotalRenderMs();
+        $cacheHits = $this->getCacheHits();
+        $blocksCount = $this->getBlocksCount();
+
+        return [
+            'label' => 'PageBuilder',
+            'shortLabel' => 'PB',
+            'version' => $this->getVersion(),
+            'count' => $renderedCount,
+            'badge' => $renderedCount > 0 ? (string) $renderedCount : null,
+            'status' => 'normal',
+            'metrics' => [
+                ['label' => 'Rendered Blocks', 'value' => sprintf('%d (%s ms)', $renderedCount, $totalRenderMs)],
+                ['label' => 'Cache Hits', 'value' => sprintf('%d / %d', $cacheHits, $renderedCount)],
+                ['label' => 'Registered Blocks', 'value' => (string) $blocksCount],
+            ],
+        ];
+    }
 }

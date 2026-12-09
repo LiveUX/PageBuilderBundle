@@ -122,6 +122,12 @@ return static function (ContainerConfigurator $container): void {
         ->tag('data_collector', [
             'id' => 'liveux_page_builder',
             'template' => '@LiveUXPageBuilder/profiler/page_builder.html.twig',
+        ])
+        ->tag('liveux.profiler_panel', [
+            'id' => 'liveux_page_builder',
+            'label' => 'PageBuilder',
+            'template' => '@LiveUXPageBuilder/profiler/page_builder.html.twig',
+            'priority' => 30,
         ]);
 
     $services->set(DefaultTemplateResolver::class)
