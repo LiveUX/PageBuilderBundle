@@ -7,9 +7,11 @@ namespace LiveUX\PageBuilderBundle\Block\Core;
 use LiveUX\PageBuilderBundle\Attribute\AsPageBlock;
 use LiveUX\PageBuilderBundle\Block\AbstractPageBlock;
 use LiveUX\PageBuilderBundle\Model\BlockContext;
+use LiveUX\PageBuilderBundle\Preview\PreviewContext;
 use LiveUX\PageBuilderBundle\Schema\BlockSchema;
 use LiveUX\PageBuilderBundle\Schema\FieldDefinition;
 use LiveUX\PageBuilderBundle\Schema\FieldType;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
@@ -38,6 +40,7 @@ final class FormBlock extends AbstractPageBlock
     public function __construct(
         private readonly ?UrlGeneratorInterface $urlGenerator = null,
         private readonly ?CsrfTokenManagerInterface $csrfTokenManager = null,
+        private readonly ?RequestStack $requestStack = null,
     ) {
     }
 
@@ -91,7 +94,7 @@ final class FormBlock extends AbstractPageBlock
             'successMessage' => trim((string) ($data['successMessage'] ?? '')) ?: 'Thank you! Your message has been received.',
             'fields' => $fields,
             'pageKey' => $context->pageKey->toString(),
-            'actionUrl' => $this->resolveActionUrl(),
+            'actionUrl' => $this->resolveActionUrl($context),
             'csrfToken' => $this->resolveCsrfToken($context),
         ];
     }
@@ -161,17 +164,77 @@ final class FormBlock extends AbstractPageBlock
         return $clean !== '' ? $clean : $fallback;
     }
 
-    private function resolveActionUrl(): string
+    private function resolveActionUrl(BlockContext $context): string
     {
         if ($this->urlGenerator === null) {
             return '';
         }
 
+        $params = [];
+        if ($this->requestStack !== null) {
+            $current = $this->requestStack->getCurrentRequest();
+            $main = $this->requestStack->getMainRequest();
+            $currentQuery = $current !== null ? $current->query->all() : [];
+            $mainQuery = $main !== null ? $main->query->all() : [];
+            if ($context->isPreview) {
+                $token = $currentQuery[PreviewContext::QUERY_PARAM] ?? null;
+                if (!is_string($token) || $token === '') {
+                    $token = $mainQuery[PreviewContext::QUERY_PARAM] ?? null;
+                }
+                if (is_string($token) && $token !== '') {
+                    $params[PreviewContext::QUERY_PARAM] = $token;
+                }
+            }
+            foreach ($this->collectUtmParams($context, $currentQuery, $mainQuery) as $utmParam => $utmVal) {
+                $params[$utmParam] = $utmVal;
+            }
+        }
+
         try {
-            return $this->urlGenerator->generate('liveux_page_builder_form_submit');
+            return $this->urlGenerator->generate('liveux_page_builder_form_submit', $params);
         } catch (RoutingException) {
             return '';
         }
+    }
+
+    /**
+     * @param array<string, mixed> $currentQuery
+     * @param array<string, mixed> $mainQuery
+     *
+     * @return array<string, string>
+     */
+    private function collectUtmParams(BlockContext $context, array $currentQuery, array $mainQuery): array
+    {
+        $utmRules = [];
+        $ancestorUtms = $context->requestContext['_pb_ancestor_utms'] ?? null;
+        if (is_array($ancestorUtms)) {
+            foreach ($ancestorUtms as $ancestorUtm) {
+                if (is_string($ancestorUtm) && trim($ancestorUtm) !== '') {
+                    $utmRules[] = trim($ancestorUtm);
+                }
+            }
+        }
+        $selfUtm = is_string($context->block->visibility['utm'] ?? null) ? trim($context->block->visibility['utm']) : '';
+        if ($selfUtm !== '') {
+            $utmRules[] = $selfUtm;
+        }
+
+        $forwarded = [];
+        foreach ($utmRules as $utm) {
+            $utmParam = str_contains($utm, '=') ? trim(explode('=', $utm, 2)[0]) : 'utm_campaign';
+            if (preg_match('/^[a-zA-Z0-9_.-]{1,48}$/', $utmParam) !== 1) {
+                continue;
+            }
+            $utmVal = $currentQuery[$utmParam] ?? null;
+            if (!is_string($utmVal) || $utmVal === '') {
+                $utmVal = $mainQuery[$utmParam] ?? null;
+            }
+            if (is_string($utmVal) && $utmVal !== '') {
+                $forwarded[$utmParam] = $utmVal;
+            }
+        }
+
+        return $forwarded;
     }
 
     private function resolveCsrfToken(BlockContext $context): string

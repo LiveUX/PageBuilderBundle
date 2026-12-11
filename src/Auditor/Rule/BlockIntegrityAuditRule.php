@@ -6,7 +6,9 @@ namespace LiveUX\PageBuilderBundle\Auditor\Rule;
 
 use LiveUX\PageBuilderBundle\Attribute\AsPageAuditRule;
 use LiveUX\PageBuilderBundle\Contract\ImageUrlResolverInterface;
+use LiveUX\PageBuilderBundle\Contract\BlockUpgraderInterface;
 use LiveUX\PageBuilderBundle\Contract\PageAuditRuleInterface;
+use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Model\AuditIssue;
 use LiveUX\PageBuilderBundle\Model\BlockInstance;
 use LiveUX\PageBuilderBundle\Model\PageKey;
@@ -15,9 +17,10 @@ use LiveUX\PageBuilderBundle\Renderer\PassThroughImageResolver;
 use LiveUX\PageBuilderBundle\Schema\FieldDefinition;
 use LiveUX\PageBuilderBundle\Schema\FieldType;
 use LiveUX\PageBuilderBundle\Security\LinkValidator;
+use Symfony\Contracts\Service\ResetInterface;
 
 #[AsPageAuditRule(priority: 40)]
-final class BlockIntegrityAuditRule implements PageAuditRuleInterface
+final class BlockIntegrityAuditRule implements PageAuditRuleInterface, ResetInterface
 {
     public const string CODE_UNKNOWN_BLOCK = 'block.unknown_type';
     public const string CODE_UNSAFE_LINK = 'block.unsafe_link';
@@ -34,6 +37,11 @@ final class BlockIntegrityAuditRule implements PageAuditRuleInterface
         ?ImageUrlResolverInterface $imageUrlResolver = null,
     ) {
         $this->imageUrlResolver = $imageUrlResolver ?? new PassThroughImageResolver();
+    }
+
+    public function reset(): void
+    {
+        $this->schemaFieldsCache = [];
     }
 
     public function audit(PageKey $pageKey, array $blocks): array
@@ -65,11 +73,25 @@ final class BlockIntegrityAuditRule implements PageAuditRuleInterface
             return;
         }
 
-        $fields = $this->schemaFieldsCache[$block->type]
-            ??= $this->blockRegistry->get($block->type)->getSchema()->getFields();
-        $this->inspectFields($block, $fields, $block->data, $issues, '', 0);
+        $handler = $this->blockRegistry->get($block->type);
+        $meta = $this->blockRegistry->getMetadata($block->type);
+        $data = $block->data;
+        if ($handler instanceof BlockUpgraderInterface && $meta !== null && $block->schemaVersion < $meta->schemaVersion) {
+            $data = $handler->upgrade($data, $block->schemaVersion);
+        }
+        $effectiveBlock = $data === $block->data ? $block : $block->withData($data);
 
-        foreach ($block->slots as $children) {
+        $fields = $this->schemaFieldsCache[$block->type]
+            ??= $handler->getSchema()->getFields();
+        $this->inspectFields($effectiveBlock, $fields, $data, $issues, '', 0);
+
+        $definedSlots = $handler instanceof SlotContainerInterface
+            ? array_keys($handler->getSlotDefinitions($effectiveBlock))
+            : null;
+        foreach ($block->slots as $slotName => $children) {
+            if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
+                continue;
+            }
             foreach ($children as $child) {
                 $this->inspectBlock($child, $issues, $depth + 1);
             }
@@ -90,13 +112,16 @@ final class BlockIntegrityAuditRule implements PageAuditRuleInterface
             $value = $data[$field->name] ?? null;
 
             if ($field->type === FieldType::LINK) {
-                if (is_string($value) && !$this->linkValidator->isSafe($value)) {
-                    $issues[] = new AuditIssue(
-                        severity: AuditIssue::SEVERITY_ERROR,
-                        code: self::CODE_UNSAFE_LINK,
-                        message: sprintf('Block "%s" contains an unsafe URL in field "%s".', $block->type, $prefix . $field->name),
-                        blockId: $block->id,
-                    );
+                if (is_string($value)) {
+                    $candidate = $this->normalizeAuditedLinkValue($block->type, $field->name, $value);
+                    if (!$this->linkValidator->isSafe($candidate)) {
+                        $issues[] = new AuditIssue(
+                            severity: AuditIssue::SEVERITY_ERROR,
+                            code: self::CODE_UNSAFE_LINK,
+                            message: sprintf('Block "%s" contains an unsafe URL in field "%s".', $block->type, $prefix . $field->name),
+                            blockId: $block->id,
+                        );
+                    }
                 }
                 continue;
             }
@@ -121,5 +146,27 @@ final class BlockIntegrityAuditRule implements PageAuditRuleInterface
                 }
             }
         }
+    }
+
+    /**
+     * Aligns core.video bare relative media paths (e.g. "uploads/promo.mp4") with VideoBlock::parseVideoUrl().
+     */
+    private function normalizeAuditedLinkValue(string $blockType, string $fieldName, string $value): string
+    {
+        $trimmed = trim($value);
+        if (
+            $blockType === 'core.video'
+            && $fieldName === 'url'
+            && $trimmed !== ''
+            && !str_starts_with($trimmed, '/')
+            && !str_contains($trimmed, ':')
+            && !str_contains($trimmed, '..')
+            && !str_contains($trimmed, '\\')
+            && preg_match('/[\x00-\x1F\x7F]/', $trimmed) !== 1
+        ) {
+            return '/' . $trimmed;
+        }
+
+        return $value;
     }
 }

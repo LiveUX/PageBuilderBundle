@@ -11,11 +11,12 @@ use LiveUX\PageBuilderBundle\Model\ReferenceUsage;
 use LiveUX\PageBuilderBundle\Registry\BlockRegistry;
 use LiveUX\PageBuilderBundle\Schema\FieldDefinition;
 use LiveUX\PageBuilderBundle\Schema\FieldType;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Extracts entity and media references from BlockInstance trees for usage guards and deletion warnings.
  */
-final class ReferenceExtractor
+final class ReferenceExtractor implements ResetInterface
 {
     /** @var array<string, list<FieldDefinition>> */
     private array $schemaFieldsCache = [];
@@ -23,6 +24,11 @@ final class ReferenceExtractor
     public function __construct(
         private readonly BlockRegistry $blockRegistry,
     ) {
+    }
+
+    public function reset(): void
+    {
+        $this->schemaFieldsCache = [];
     }
 
     /**

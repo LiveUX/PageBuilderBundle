@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'Audience / Role'
     utm_targeting: 'UTM / Query Condition'
     form:
-        routes_hint: 'Mount @LiveUXPageBuilderBundle/config/routes_public.php to enable live submissions.'
+        routes_hint: 'Mount @PageBuilderBundle/config/routes_public.php to enable live submissions.'
         submit_error: 'Could not submit the form. Please try again.'
     ab:
         empty_variant: 'Drop or add blocks for this variant'
@@ -189,3 +189,9 @@ page_builder:
         core_logo_cloud: 'Partner, client, or press logos with optional links and grayscale-to-color hover.'
         core_form: 'Configurable form block (dispatches PageFormSubmittedEvent; CSRF & honeypot protected).'
         core_ab_test: 'Splits storefront visitors across sticky Variant A and Variant B slots with click attribution.'
+    canvas: 'Page Canvas'
+    hero:
+        prev_slide: 'Previous slide'
+        next_slide: 'Next slide'
+    announcement:
+        dismiss: 'Dismiss announcement'

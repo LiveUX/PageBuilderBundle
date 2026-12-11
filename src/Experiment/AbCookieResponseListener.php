@@ -25,20 +25,25 @@ final class AbCookieResponseListener
 
     public function __invoke(ResponseEvent $event): void
     {
-        if (!$event->isMainRequest()) {
-            return;
-        }
-
         $request = $event->getRequest();
+        $isMain = $event->isMainRequest();
         $isTargeted = $request->attributes->get(AudienceVisibilityRule::PRIVATE_RESPONSE_ATTR) === true;
-        $pending = $this->assigner->consumePendingCookies();
-        if (!$isTargeted && !$this->assigner->hasTouchedCookie() && $pending === []) {
+        $isAbTouched = $request->attributes->get(VariantAssigner::TOUCHED_RESPONSE_ATTR) === true;
+        $pending = $isMain ? $this->assigner->consumePendingCookies() : [];
+        if (!$isTargeted && !$isAbTouched && $pending === []) {
             return;
         }
 
         $response = $event->getResponse();
         $response->setPrivate();
+        $response->headers->removeCacheControlDirective('s-maxage');
+        $response->headers->removeCacheControlDirective('max-age');
+        $response->headers->addCacheControlDirective('no-cache');
         $response->setVary('Cookie', false);
+        if (!$isMain || $pending === []) {
+            return;
+        }
+
         $secure = $request->isSecure();
 
         foreach ($pending as $name => $variant) {

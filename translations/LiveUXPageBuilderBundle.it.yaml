@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'Pubblico / Ruolo'
     utm_targeting: 'Condizione UTM / Query'
     form:
-        routes_hint: 'Importa @LiveUXPageBuilderBundle/config/routes_public.php per abilitare gli invii.'
+        routes_hint: 'Importa @PageBuilderBundle/config/routes_public.php per abilitare gli invii.'
         submit_error: 'Impossibile inviare il modulo. Riprova.'
     ab:
         empty_variant: 'Aggiungi blocchi per questa variante'
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: 'URL o percorso immagine di copertina:'
     logo_cloud:
         partner_link: 'Logo partner'
+    canvas: 'Area di lavoro della pagina'
+    hero:
+        prev_slide: 'Diapositiva precedente'
+        next_slide: 'Diapositiva successiva'
+    announcement:
+        dismiss: 'Chiudi annuncio'

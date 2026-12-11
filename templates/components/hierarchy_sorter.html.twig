@@ -78,9 +78,10 @@
     {% if nodes is empty %}
         <div class="pb-empty">No items found at this level.</div>
     {% else %}
-        <div class="pb-vcat-grid" data-liveux--page-builder--hierarchy-sorter-target="grid">
+        <div class="pb-vcat-grid">
             {% for node in nodes %}
                 <div
+                    id="pb-vcat-{{ node.id }}"
                     class="pb-vcat-card {{ not node.visible ? 'pb-off' : '' }}"
                     draggable="{{ isFiltered ? 'false' : 'true' }}"
                     data-can-drag="{{ isFiltered ? '0' : '1' }}"
@@ -103,7 +104,7 @@
                                 aria-label="Select {{ node.title }}"
                             />
                             {% if nodeImgUrl %}
-                                <img src="{{ nodeImgUrl }}" alt="{{ node.title }}" loading="lazy" />
+                                <img src="{{ nodeImgUrl }}" alt="{{ node.title }}" loading="lazy" decoding="async" />
                             {% else %}
                                 <span class="pb-placeholder-icon">◫</span>
                             {% endif %}

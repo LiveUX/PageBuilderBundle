@@ -2,6 +2,29 @@
 
 All notable changes to `liveux/page-builder-bundle` will be documented in this file.
 
+## [0.1.2] - 2026-12-11
+
+### Added
+- **Dual AssetMapper & Webpack Encore Support:** Explicit Stimulus controller names (`liveux--page-builder--*`), `webpackMode: "eager"`, `exports` map (including `./package.json`), and `sideEffects` in `assets/package.json`; Symfony 8.2+ standalone `AssetMapperBundle` + legacy `FrameworkBundle` detection in `PageBuilderBundle`; `pb_asset_mode()`, `pb_asset_url()`, `pb_studio_entry_stylesheets()`, and `pb_studio_entry_javascripts()` Twig helpers so Studio renders cleanly under AssetMapper, Webpack Encore, or custom layouts even without `symfony/asset` or `importmap`.
+- **GitHub Actions CI & Standalone Test Configuration:** Added `phpunit.xml.dist`, `composer.json` test scripts/dev-dependencies, and `.github/workflows/ci.yml` covering PHP 8.3/8.4 × Symfony 6.4/7.4/8.0 and Node 20/22.
+- **Worker-Runtime `ResetInterface` Coverage:** Stateful services (`PageRenderer`, `PreviewContext`, `VariantAssigner`, `ReferenceExtractor`, `DefaultTemplateResolver`, `BlockIntegrityAuditRule`, `FaqBlock`, `MenuBlock`, `MissingMenuAuditRule`, and DataCollectors) reset cleanly between requests in FrankenPHP/RoadRunner/Messenger workers.
+
+### Security
+- **Cache, Preview & Subrequest Isolation:** Scoped `VariantAssigner` cookie tracking and `PageRenderer` metrics with `WeakMap<Request, ...>` / request attributes; marked ESI/fragment subrequests `Cache-Control: private, no-cache`, stripped `s-maxage`/`max-age`, and added `Vary: Cookie`; emitted preview headers (`no-store`, `noindex`, `no-referrer`) consistently across `renderPage()`, `hasPublishedPage()`, and `getPageMeta()` even on unsaved pages or `previewDraft: true`.
+- **Input, RBAC & Sanitizer Hardening:** Hardened `PreviewTokenService` with HMAC domain separation and TTL caps, `BlockInstance::sanitizeStyleValue()` against CSS comments/expression/binding payloads, `PassThroughImageResolver` / `LinkValidator` against malformed `parse_url()` bypasses and `srcset` injection, `PageEditorComponent` / `HierarchySorterComponent` / `EntityPickerComponent` against payload/undo DoS and missing `RAW_HTML`/`EDIT_DRAFT` checks, `PublicInteractionController` against closed-slot form spoofing and array `InputBag::get()` payloads, `liveux_hub.html.twig` against `liveux_tab[]`, and `docs/index.html` + `docs/live-demo.html` against DOM XSS.
+
+### Performance
+- **Profiler, DBAL & Fragment Cache Optimization:** Scoped and bounded `PageBuilderDataCollector` telemetry per request (`MAX_RENDER_METRICS` cap, eliminating subrequest profile duplication); avoided fetching unnecessary `draft_json` payloads in `DoctrineDbalStorage::loadPublishedSummaries()`; added chunked `AuditPagesCommand` loading, `MissingMenuAuditRule` instance caching, and `AbstractPageBlock` single-schema construction; refined `PageRenderer` subtree cacheability and `BatchableBlockInterface` warm-cache preload fallback.
+
+### Fixed
+- **Storage, Renderer, Auditor & CLI:** Per-table `TableExistsException` handling and distinct PDO named parameters in `DoctrineDbalStorage`; `flock` read coordination and `O_TRUNC`-safe write fallback in `JsonFileStorage`; upgrader-aware `BlockIntegrityAuditRule`; inactive `core.navigation` exclusion in `MissingMenuAuditRule`; strict `ImportPageCommand` JSON/`--key` validation; isolated `PublishScheduledCommand` error reporting; `PageKey` constructor canonicalization and strict ISO `LocalDateTimeParser` checks; A/B sticky cookie and empty `experimentKey` parity in `PublicInteractionController`.
+- **Frontend, CSS, Translations & A11y:** Turbo-safe `core.form` AJAX submission (`data-turbo="false"`, `HTMLFormElement.prototype.reset`, `turbo:before-cache` cleanup); Morphdom-safe Hero Slider autoplay and WAI-ARIA RTL tabs keyboard navigation; video facade focus management; Stimulus 3 `initialize()` / Turbo selection lifecycle fixes; mobile Hero/Columns/Countdown/Studio CSS specificity and WCAG contrast fixes; fixed `@PageBuilderBundle` route hint and CLI docs parity; synced all 12 locale catalogs (182 keys each).
+
+## [0.1.1] - 2026-12-08
+
+### Added
+- **Unified LiveUX Profiler Hub:** Added `LiveUXHubDataCollector` and `LiveUXProfilerHubPass` grouping installed LiveUX bundle telemetry under a unified WebProfiler tab (`templates/profiler/liveux_hub.html.twig`).
+
 ## [0.1.0] - 2026-12-07
 
 ### Added

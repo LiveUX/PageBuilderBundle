@@ -206,15 +206,24 @@ final class BlockSchema
         }
 
         if ($field->type === FieldType::ENTITY_PICKER) {
-            $ids = self::sanitizeEntityPickerIds($value);
-            if ((bool) ($field->options['multiple'] ?? false)) {
-                return $ids !== [] ? $ids : (is_array($field->default) ? self::sanitizeEntityPickerIds($field->default) : []);
+            $isMultiple = (bool) ($field->options['multiple'] ?? false);
+            if ($value === null || $value === '' || $value === []) {
+                return $isMultiple ? [] : null;
+            }
+            if (!is_array($value) && !is_scalar($value)) {
+                if ($isMultiple) {
+                    return is_array($field->default) ? self::sanitizeEntityPickerIds($field->default) : [];
+                }
+
+                return is_scalar($field->default) ? (self::sanitizeEntityPickerIds($field->default)[0] ?? null) : null;
             }
 
-            return $ids[0] ?? (is_scalar($field->default) ? self::sanitizeEntityPickerIds($field->default)[0] ?? null : null);
+            $ids = self::sanitizeEntityPickerIds($value);
+
+            return $isMultiple ? $ids : ($ids[0] ?? null);
         }
 
-        if ($field->type === FieldType::SELECT) {
+        if ($field->type === FieldType::SELECT || $field->type === FieldType::COLOR_TOKEN) {
             $strVal = is_string($value) ? $value : ((is_int($value) || is_float($value)) ? (string) $value : null);
             $choices = is_array($field->options['choices'] ?? null) ? array_values($field->options['choices']) : [];
             if ($strVal !== null) {
@@ -228,7 +237,13 @@ final class BlockSchema
                 }
             }
 
-            return is_scalar($field->default) ? (string) $field->default : (is_scalar($choices[0] ?? null) ? (string) $choices[0] : '');
+            if (is_int($field->default)) {
+                return $field->default;
+            }
+
+            return is_scalar($field->default)
+                ? (string) $field->default
+                : (is_int($choices[0] ?? null) ? $choices[0] : (is_scalar($choices[0] ?? null) ? (string) $choices[0] : ''));
         }
 
         if ($field->type === FieldType::REPEATER) {

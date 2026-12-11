@@ -41,4 +41,14 @@ final class CtaBlock extends AbstractPageBlock
 
         return $data;
     }
+
+    public function shouldRender(BlockContext $context, array $resolvedData): bool
+    {
+        $title = is_string($resolvedData['title'] ?? null) ? trim($resolvedData['title']) : '';
+        $subtitle = is_string($resolvedData['subtitle'] ?? null) ? trim($resolvedData['subtitle']) : '';
+        $buttonLabel = is_string($resolvedData['buttonLabel'] ?? null) ? trim($resolvedData['buttonLabel']) : '';
+        $buttonUrl = is_string($resolvedData['buttonUrl'] ?? null) ? trim($resolvedData['buttonUrl']) : '';
+
+        return $title !== '' || $subtitle !== '' || ($buttonLabel !== '' && $buttonUrl !== '');
+    }
 }

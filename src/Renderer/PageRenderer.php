@@ -20,6 +20,8 @@ use LiveUX\PageBuilderBundle\Service\PageBuilderCacheInvalidator;
 use LiveUX\PageBuilderBundle\Service\UiTranslator;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\Service\ResetInterface;
@@ -33,11 +35,16 @@ use WeakMap;
  */
 final class PageRenderer implements ResetInterface
 {
+    private const int MAX_RENDER_METRICS = 1000;
+
     /** @var ?list<BlockMetadata> */
     private ?array $cachedSlotAllowedBlocks = null;
 
     /** @var list<array{page: string, blockId: string, blockType: string, durationMs: float, cacheHit: bool, isEditor: bool}> */
     private array $renderMetrics = [];
+
+    /** @var WeakMap<Request, list<array{page: string, blockId: string, blockType: string, durationMs: float, cacheHit: bool, isEditor: bool}>> */
+    private WeakMap $requestRenderMetrics;
 
     /** @var WeakMap<BlockInstance, array<string, string>> */
     private WeakMap $cacheKeyMemo;
@@ -46,6 +53,8 @@ final class PageRenderer implements ResetInterface
     private WeakMap $upgradeMemo;
 
     private ?bool $hasSlotWrapperTemplate = null;
+
+    private ?bool $hasCustomVisibilityRules = null;
 
     /**
      * @param iterable<VisibilityRuleInterface> $visibilityRules
@@ -59,7 +68,9 @@ final class PageRenderer implements ResetInterface
         private readonly int $maxSlotDepth = 2,
         private readonly ?CacheInterface $cache = null,
         private readonly ?UiTranslator $ui = null,
+        private readonly ?RequestStack $requestStack = null,
     ) {
+        $this->requestRenderMetrics = new WeakMap();
         $this->cacheKeyMemo = new WeakMap();
         $this->upgradeMemo = new WeakMap();
     }
@@ -67,14 +78,28 @@ final class PageRenderer implements ResetInterface
     /**
      * @return list<array{page: string, blockId: string, blockType: string, durationMs: float, cacheHit: bool, isEditor: bool}>
      */
-    public function getRenderMetrics(): array
+    public function getRenderMetrics(?Request $request = null): array
     {
+        if ($this->requestStack === null) {
+            return $this->renderMetrics;
+        }
+
+        if ($request !== null) {
+            return $this->requestRenderMetrics[$request] ?? [];
+        }
+
+        $current = $this->requestStack->getCurrentRequest();
+        if ($current !== null) {
+            return $this->requestRenderMetrics[$current] ?? [];
+        }
+
         return $this->renderMetrics;
     }
 
     public function reset(): void
     {
         $this->renderMetrics = [];
+        $this->requestRenderMetrics = new WeakMap();
         $this->cacheKeyMemo = new WeakMap();
         $this->upgradeMemo = new WeakMap();
         $this->hasSlotWrapperTemplate = null;
@@ -95,6 +120,7 @@ final class PageRenderer implements ResetInterface
         int $depth = 0,
         ?array $preloadedByType = null,
         array $warmFragments = [],
+        array $preloadedBlockIds = [],
     ): string {
         $activeBlocks = [];
         foreach (array_values($blocks) as $index => $block) {
@@ -109,7 +135,7 @@ final class PageRenderer implements ResetInterface
         }
 
         if ($preloadedByType === null) {
-            $preloadedByType = $this->preloadForActiveBlocks($pageKey, $activeBlocks, $depth, $isEditor, $isPreview, $requestContext, $warmFragments);
+            $preloadedByType = $this->preloadForActiveBlocks($pageKey, $activeBlocks, $depth, $isEditor, $isPreview, $requestContext, $warmFragments, $preloadedBlockIds);
         }
         $html = '';
         $firstVisualEmitted = false;
@@ -129,8 +155,9 @@ final class PageRenderer implements ResetInterface
                 preloadedByType: $preloadedByType,
                 isFirst: $depth === 0 ? $candidateFirst : false,
                 warmFragments: $warmFragments,
+                preloadedBlockIds: $preloadedBlockIds,
             );
-            if ($candidateFirst && $rendered !== '') {
+            if ($candidateFirst && trim($rendered) !== '') {
                 $firstVisualEmitted = true;
             }
             $html .= $rendered;
@@ -184,8 +211,13 @@ final class PageRenderer implements ResetInterface
         ?array $preloadedByType = null,
         ?bool $isFirst = null,
         array $warmFragments = [],
+        array $preloadedBlockIds = [],
     ): string {
         $startedAt = hrtime(true);
+
+        if (!$isEditor && !$block->active) {
+            return '';
+        }
 
         if (!$this->blockRegistry->has($block->type)) {
             $this->logger?->warning('PageBuilder skipped unknown block type.', [
@@ -232,9 +264,29 @@ final class PageRenderer implements ResetInterface
 
         $resolvedIsFirst = $isFirst ?? ($position === 0 && $depth === 0);
 
-        $renderFn = function () use ($handler, $meta, $effectiveBlock, $context, $pageKey, $position, $depth, $isEditor, $isPreview, $requestContext, $preloadedByType, $resolvedIsFirst, $warmFragments): string {
-            $resolvedData = $handler->resolve($context);
-            if (!$isEditor && !$handler->shouldRender($context, $resolvedData)) {
+        $renderFn = function () use ($handler, $meta, $effectiveBlock, $context, $pageKey, $position, $depth, $isEditor, $isPreview, $requestContext, $preloadedByType, $resolvedIsFirst, $warmFragments, $preloadedBlockIds): string {
+            $activeContext = $context;
+            $needsFallbackPreload = $handler instanceof BatchableBlockInterface
+                && !isset($preloadedBlockIds[$effectiveBlock->id])
+                && (
+                    $preloadedBlockIds !== []
+                    || ($context->preloadedData === [] && ($preloadedByType === null || !array_key_exists($effectiveBlock->type, $preloadedByType)))
+                );
+            if ($needsFallbackPreload) {
+                $activeContext = new BlockContext(
+                    block: $effectiveBlock,
+                    pageKey: $pageKey,
+                    isEditor: $isEditor,
+                    isPreview: $isPreview,
+                    position: $position,
+                    depth: $depth,
+                    preloadedData: $handler->preload([$effectiveBlock], $pageKey),
+                    requestContext: $requestContext,
+                );
+            }
+
+            $resolvedData = $handler->resolve($activeContext);
+            if (!$isEditor && !$handler->shouldRender($activeContext, $resolvedData)) {
                 return '';
             }
 
@@ -246,6 +298,15 @@ final class PageRenderer implements ResetInterface
                 $activeSlots = (!$isEditor && isset($resolvedData['_active_slots']) && is_array($resolvedData['_active_slots']))
                     ? $resolvedData['_active_slots']
                     : null;
+                $childRequestContext = $requestContext;
+                $ownUtm = is_string($effectiveBlock->visibility['utm'] ?? null) ? trim($effectiveBlock->visibility['utm']) : '';
+                if ($ownUtm !== '') {
+                    $ancestorUtms = is_array($childRequestContext['_pb_ancestor_utms'] ?? null)
+                        ? $childRequestContext['_pb_ancestor_utms']
+                        : [];
+                    $ancestorUtms[] = $ownUtm;
+                    $childRequestContext['_pb_ancestor_utms'] = $ancestorUtms;
+                }
                 foreach ($effectiveBlock->slots as $slotName => $slotChildren) {
                     if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
                         continue;
@@ -258,15 +319,16 @@ final class PageRenderer implements ResetInterface
                         blocks: $slotChildren,
                         isEditor: $isEditor,
                         isPreview: $isPreview,
-                        requestContext: $requestContext,
+                        requestContext: $childRequestContext,
                         depth: $depth + 1,
                         preloadedByType: $preloadedByType,
                         warmFragments: $warmFragments,
+                        preloadedBlockIds: $preloadedBlockIds,
                     );
                 }
             }
 
-            $template = $handler->getTemplate($context) ?? $this->templateResolver->resolveBlockTemplate($effectiveBlock->type, $context);
+            $template = $handler->getTemplate($activeContext) ?? $this->templateResolver->resolveBlockTemplate($effectiveBlock->type, $activeContext);
             $slotDefinitions = $handler instanceof SlotContainerInterface ? $handler->getSlotDefinitions($effectiveBlock) : [];
 
             $html = $this->twig->render($template, [
@@ -275,7 +337,7 @@ final class PageRenderer implements ResetInterface
                 'slots' => $renderedSlots,
                 'slot_definitions' => $slotDefinitions,
                 'slot_allowed_blocks' => $isEditor ? $this->getSlotAllowedBlocks() : [],
-                'context' => $context,
+                'context' => $activeContext,
                 'is_editor' => $isEditor,
                 'is_preview' => $isPreview,
                 'is_first' => $resolvedIsFirst,
@@ -298,16 +360,16 @@ final class PageRenderer implements ResetInterface
         $cacheHit = false;
         $html = $this->renderWithOptionalCache($handler, $context, $effectiveBlock, $isEditor, $isPreview, $renderFn, $cacheHit, $resolvedIsFirst, $warmFragments);
 
-        $this->renderMetrics[] = [
+        $this->recordRenderMetric([
             'page' => $pageKey->toString(),
             'blockId' => $effectiveBlock->id,
             'blockType' => $effectiveBlock->type,
             'durationMs' => round((hrtime(true) - $startedAt) / 1_000_000, 2),
             'cacheHit' => $cacheHit,
             'isEditor' => $isEditor,
-        ];
+        ]);
 
-        if ($html === '') {
+        if (trim($html) === '') {
             return '';
         }
 
@@ -320,6 +382,27 @@ final class PageRenderer implements ResetInterface
         }
 
         return $html;
+    }
+
+    /**
+     * @param array{page: string, blockId: string, blockType: string, durationMs: float, cacheHit: bool, isEditor: bool} $metric
+     */
+    private function recordRenderMetric(array $metric): void
+    {
+        $current = $this->requestStack?->getCurrentRequest();
+        if ($current !== null) {
+            $list = $this->requestRenderMetrics[$current] ?? [];
+            if (count($list) < self::MAX_RENDER_METRICS) {
+                $list[] = $metric;
+                $this->requestRenderMetrics[$current] = $list;
+            }
+
+            return;
+        }
+
+        if (count($this->renderMetrics) < self::MAX_RENDER_METRICS) {
+            $this->renderMetrics[] = $metric;
+        }
     }
 
     /**
@@ -343,8 +426,12 @@ final class PageRenderer implements ResetInterface
             || $this->cache === null
             || !$handler instanceof CacheableBlockInterface
             || !$handler->isCacheable($context)
-            || $this->containsUncacheableSubtree($block)
         ) {
+            return $renderFn();
+        }
+
+        $subtreeMeta = $this->collectSubtreeCacheMeta($block, $context);
+        if ($subtreeMeta === null) {
             return $renderFn();
         }
 
@@ -357,13 +444,20 @@ final class PageRenderer implements ResetInterface
 
         $computed = false;
 
-        $html = $this->cache->get($cacheKey, static function (ItemInterface $item) use ($handler, $context, $renderFn, &$computed): string {
+        $html = $this->cache->get($cacheKey, static function (ItemInterface $item) use ($handler, $context, $subtreeMeta, $renderFn, &$computed): string {
             $computed = true;
             $ttl = $handler->getCacheTtl($context);
+            if ($subtreeMeta['ttl'] !== null) {
+                $ttl = $ttl === null ? $subtreeMeta['ttl'] : min($ttl, $subtreeMeta['ttl']);
+            }
             if ($ttl !== null) {
                 $item->expiresAfter($ttl);
             }
-            $rawTags = array_merge([PageBuilderCacheInvalidator::TAG_ALL_BLOCKS], $handler->getCacheTags($context));
+            $rawTags = array_merge(
+                [PageBuilderCacheInvalidator::TAG_ALL_BLOCKS],
+                $handler->getCacheTags($context),
+                $subtreeMeta['tags'],
+            );
             $tags = [];
             foreach ($rawTags as $rawTag) {
                 if (is_string($rawTag) && $rawTag !== '') {
@@ -407,6 +501,7 @@ final class PageRenderer implements ResetInterface
         bool $isPreview,
         array $requestContext = [],
         array &$warmFragments = [],
+        array &$preloadedBlockIds = [],
     ): array {
         /** @var array<string, list<BlockInstance>> $grouped */
         $grouped = [];
@@ -421,6 +516,9 @@ final class PageRenderer implements ResetInterface
             $handler = $this->blockRegistry->get($type);
             if ($handler instanceof BatchableBlockInterface) {
                 $preloaded[$type] = $handler->preload($instances, $pageKey);
+                foreach ($instances as $instance) {
+                    $preloadedBlockIds[$instance->id] = true;
+                }
             }
         }
 
@@ -445,6 +543,7 @@ final class PageRenderer implements ResetInterface
         array &$warmFragments,
     ): void {
         $firstVisualCandidateSeen = false;
+        $firstVisualUncertain = false;
         foreach ($entries as $entry) {
             $block = $entry['block'];
             if (!$isEditor && ($block->visibility['desktop'] ?? true) === false && ($block->visibility['mobile'] ?? true) === false) {
@@ -471,16 +570,20 @@ final class PageRenderer implements ResetInterface
                 }
             }
 
-            $candidateFirst = $depth === 0 && !$firstVisualCandidateSeen && $effectiveBlock->type !== 'core.announcement';
+            $isVisualCandidate = $depth === 0 && $effectiveBlock->type !== 'core.announcement';
+            $candidateFirst = $isVisualCandidate && !$firstVisualCandidateSeen && !$firstVisualUncertain;
             $warmHitHtml = null;
-            if ($canCheckPool && $this->tryReadWarmFragmentCache($handler, $probeContext, $effectiveBlock, $entry['index'], $depth, $candidateFirst, $warmFragments, $warmHitHtml)) {
-                if ($candidateFirst && $warmHitHtml !== '') {
+            if (
+                $canCheckPool
+                && $this->tryReadWarmFragmentCache($handler, $probeContext, $effectiveBlock, $entry['index'], $depth, $candidateFirst, $warmFragments, $warmHitHtml)
+            ) {
+                if ($candidateFirst && trim((string) $warmHitHtml) !== '') {
                     $firstVisualCandidateSeen = true;
                 }
                 continue;
             }
             if ($candidateFirst) {
-                $firstVisualCandidateSeen = true;
+                $firstVisualUncertain = true;
             }
 
             $grouped[$effectiveBlock->type][] = $effectiveBlock;
@@ -533,11 +636,12 @@ final class PageRenderer implements ResetInterface
         ?string &$hitHtml = null,
     ): bool {
         $hitHtml = null;
-        if (!$this->cache instanceof CacheItemPoolInterface || !$handler instanceof CacheableBlockInterface || $this->containsUncacheableSubtree($effectiveBlock)) {
-            return false;
-        }
-
-        if (!$handler->isCacheable($probeContext)) {
+        if (
+            !$this->cache instanceof CacheItemPoolInterface
+            || !$handler instanceof CacheableBlockInterface
+            || !$handler->isCacheable($probeContext)
+            || $this->collectSubtreeCacheMeta($effectiveBlock, $probeContext) === null
+        ) {
             return false;
         }
 
@@ -589,46 +693,129 @@ final class PageRenderer implements ResetInterface
         return $upgraded;
     }
 
-    private function containsUncacheableSubtree(BlockInstance $block, int $depth = 0): bool
+    /**
+     * Evaluates cache safety across a block and its nested slot children, returning aggregated
+     * child cache tags and shortest TTL, or null if any block in the subtree cannot be safely cached.
+     *
+     * @return array{ttl: ?int, tags: list<string>}|null
+     */
+    private function collectSubtreeCacheMeta(BlockInstance $block, BlockContext $context, int $depth = 0): ?array
     {
         if (in_array($block->type, ['core.form', 'core.ab_test', 'core.countdown', 'core.faq', 'core.navigation'], true)) {
-            return true;
+            return null;
         }
         $role = is_string($block->visibility['role'] ?? null) ? trim($block->visibility['role']) : '';
         $utm = is_string($block->visibility['utm'] ?? null) ? trim($block->visibility['utm']) : '';
         if (($role !== '' && strtolower($role) !== 'all') || $utm !== '') {
-            return true;
+            return null;
         }
+
+        $ttl = null;
+        $tags = [];
+
         if ($depth > 0) {
-            if ($this->blockRegistry->has($block->type)) {
-                $childHandler = $this->blockRegistry->get($block->type);
-                if (!$childHandler instanceof CacheableBlockInterface || $childHandler instanceof CacheVaryingBlockInterface) {
-                    return true;
-                }
+            if (!$this->blockRegistry->has($block->type)) {
+                return null;
+            }
+            $childHandler = $this->blockRegistry->get($block->type);
+            if (!$childHandler instanceof CacheableBlockInterface || $childHandler instanceof CacheVaryingBlockInterface) {
+                return null;
+            }
+            if (!$childHandler->isCacheable($context)) {
+                return null;
             }
             $startAt = $block->schedule['startAt'] ?? null;
             $endAt = $block->schedule['endAt'] ?? null;
             if ((is_string($startAt) && trim($startAt) !== '') || (is_string($endAt) && trim($endAt) !== '')) {
-                return true;
+                return null;
             }
+            $ttl = $childHandler->getCacheTtl($context);
+            $tags = $childHandler->getCacheTags($context);
         }
-        if ($depth >= $this->maxSlotDepth) {
-            return false;
+
+        if ($context->depth >= $this->maxSlotDepth || $block->slots === []) {
+            return ['ttl' => $ttl, 'tags' => $tags];
         }
-        foreach ($block->slots as $children) {
-            foreach ($children as $child) {
-                if ($this->containsUncacheableSubtree($child, $depth + 1)) {
-                    return true;
+
+        if (!$this->blockRegistry->has($block->type)) {
+            return ['ttl' => $ttl, 'tags' => $tags];
+        }
+
+        $containerHandler = $this->blockRegistry->get($block->type);
+        $definedSlots = $containerHandler instanceof SlotContainerInterface
+            ? array_keys($containerHandler->getSlotDefinitions($block))
+            : null;
+        if ($definedSlots === []) {
+            return ['ttl' => $ttl, 'tags' => $tags];
+        }
+
+        if ($this->hasCustomVisibilityRules()) {
+            return null;
+        }
+
+        foreach ($block->slots as $slotName => $children) {
+            if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
+                continue;
+            }
+            foreach (array_values($children) as $childPos => $child) {
+                if (!$child->active) {
+                    continue;
+                }
+                if (($child->visibility['desktop'] ?? true) === false && ($child->visibility['mobile'] ?? true) === false) {
+                    continue;
+                }
+                $effectiveChild = $child;
+                if ($this->blockRegistry->has($child->type)) {
+                    $effectiveChild = $this->upgradeIfNeeded(
+                        $child,
+                        $this->blockRegistry->get($child->type),
+                        $this->blockRegistry->getMetadata($child->type),
+                    );
+                }
+                $childContext = new BlockContext(
+                    block: $effectiveChild,
+                    pageKey: $context->pageKey,
+                    isEditor: false,
+                    isPreview: false,
+                    position: $childPos,
+                    depth: $context->depth + 1,
+                    requestContext: $context->requestContext,
+                );
+                $childMeta = $this->collectSubtreeCacheMeta($effectiveChild, $childContext, $depth + 1);
+                if ($childMeta === null) {
+                    return null;
+                }
+                if ($childMeta['ttl'] !== null) {
+                    $ttl = $ttl === null ? $childMeta['ttl'] : min($ttl, $childMeta['ttl']);
+                }
+                if ($childMeta['tags'] !== []) {
+                    $tags = array_merge($tags, $childMeta['tags']);
                 }
             }
         }
 
-        return false;
+        return ['ttl' => $ttl, 'tags' => $tags];
+    }
+
+    private function hasCustomVisibilityRules(): bool
+    {
+        if ($this->hasCustomVisibilityRules !== null) {
+            return $this->hasCustomVisibilityRules;
+        }
+
+        foreach ($this->visibilityRules as $rule) {
+            if (!$rule instanceof ScheduleVisibilityRule && !$rule instanceof AudienceVisibilityRule) {
+                return $this->hasCustomVisibilityRules = true;
+            }
+        }
+
+        return $this->hasCustomVisibilityRules = false;
     }
 
     private function buildBlockCacheKey(PageKey $pageKey, BlockInstance $block, int $position, int $depth, string $varyKey = '', bool $isFirst = false): string
     {
-        $memoId = $pageKey->toString() . '|' . $block->id . '|' . $position . '|' . $depth . '|' . $varyKey . '|' . ($isFirst ? '1' : '0');
+        $varyToken = strlen($varyKey) > 64 ? hash('sha256', $varyKey) : $varyKey;
+        $memoId = $pageKey->toString() . '|' . $block->id . '|' . $position . '|' . $depth . '|' . $varyToken . '|' . ($isFirst ? '1' : '0');
         $bucket = $this->cacheKeyMemo[$block] ?? [];
         if (isset($bucket[$memoId])) {
             return $bucket[$memoId];
@@ -652,7 +839,7 @@ final class PageRenderer implements ResetInterface
 
     private function resolveVaryKey(object $handler, BlockContext $context): string
     {
-        return $handler instanceof CacheVaryingBlockInterface ? mb_substr($handler->getCacheVaryKey($context), 0, 120) : '';
+        return $handler instanceof CacheVaryingBlockInterface ? $handler->getCacheVaryKey($context) : '';
     }
 
     private function hasSlotWrapper(): bool
@@ -688,9 +875,21 @@ final class PageRenderer implements ResetInterface
     private function collectBlocksForPreload(array $blocks, array &$grouped, int $depth): void
     {
         foreach ($blocks as $block) {
-            $grouped[$block->type][] = $block;
+            $effectiveBlock = $block;
+            $definedSlots = null;
+            if ($this->blockRegistry->has($block->type)) {
+                $handler = $this->blockRegistry->get($block->type);
+                $effectiveBlock = $this->upgradeIfNeeded($block, $handler, $this->blockRegistry->getMetadata($block->type));
+                if ($handler instanceof SlotContainerInterface) {
+                    $definedSlots = array_keys($handler->getSlotDefinitions($effectiveBlock));
+                }
+            }
+            $grouped[$effectiveBlock->type][] = $effectiveBlock;
             if ($depth < $this->maxSlotDepth) {
-                foreach ($block->slots as $children) {
+                foreach ($effectiveBlock->slots as $slotName => $children) {
+                    if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
+                        continue;
+                    }
                     $this->collectBlocksForPreload($children, $grouped, $depth + 1);
                 }
             }

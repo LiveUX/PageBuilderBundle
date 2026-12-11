@@ -97,7 +97,9 @@ liveux_page_builder:
 
 ---
 
-## Adım 3: Stimulus Controller'larını Tanıtın (AssetMapper)
+## Adım 3: Stimulus Controller'larını Tanıtın (AssetMapper veya Webpack Encore)
+
+### Seçenek A — AssetMapper (Build Gerektirmez)
 
 `importmap.php` dosyasına şu satırları ekleyin:
 
@@ -117,7 +119,7 @@ return [
 ];
 ```
 
-Ardından `assets/stimulus_bootstrap.js` içinde controller'ları kaydedin:
+Ardından `assets/stimulus_bootstrap.js` içinde controller'ları kaydedin (veya `assets/controllers.json` üzerinden etkinleştirin):
 
 ```js
 // assets/stimulus_bootstrap.js
@@ -132,7 +134,39 @@ app.register('liveux--page-builder--entity-picker', EntityPickerController);
 app.register('liveux--page-builder--hierarchy-sorter', HierarchySorterController);
 ```
 
-> **Performans İpucu:** Büyük projelerde vitrine 0 KB editör JS'i göndermek için bu üç controller'ı `app.js` yerine yalnızca admin giriş noktanızda (`assets/panel.js`) `loadControllers(...)` ile tembel (lazy) yükleyebilirsiniz.
+### Seçenek B — Webpack Encore (`@symfony/webpack-encore` + `@symfony/stimulus-bridge`)
+
+1. `package.json` dosyanıza bundle'ın `assets` paketini ekleyip kurun:
+   ```json
+   "devDependencies": {
+       "@liveux/page-builder-bundle": "file:vendor/liveux/page-builder-bundle/assets"
+   }
+   ```
+   Ardından `npm install` (veya `yarn install`) çalıştırın.
+2. `assets/controllers.json` içinde 3 controller'ı etkinleştirin (`@symfony/stimulus-bridge` bunları otomatik olarak `liveux--page-builder--canvas`, `liveux--page-builder--entity-picker` ve `liveux--page-builder--hierarchy-sorter` olarak kaydeder):
+   ```json
+   {
+       "controllers": {
+           "@liveux/page-builder-bundle": {
+               "canvas": { "enabled": true, "webpackMode": "eager" },
+               "entity-picker": { "enabled": true, "webpackMode": "eager" },
+               "hierarchy-sorter": { "enabled": true, "webpackMode": "eager" }
+           }
+       }
+   }
+   ```
+3. Vitrin çalışma zamanını ve CSS dosyalarını Webpack giriş dosyanıza ekleyin:
+   ```js
+   // Vitrin girişi (assets/app.js)
+   import '@liveux/page-builder-bundle/styles/page-builder-frontend.css';
+   import '@liveux/page-builder-bundle/frontend/page-builder-frontend.js';
+
+   // Stüdyo / admin girişi (veya hazır Stüdyo kullanıyorsanız app.js)
+   import '@liveux/page-builder-bundle/styles/page-builder.css';
+   ```
+   Hazır Stüdyo şablonu (`@LiveUXPageBuilder/studio/layout.html.twig`), AssetMapper kurulu değilse Webpack Encore'u otomatik algılar ve `encore_entry_link_tags('app')` / `encore_entry_script_tags('app')` çağrılarını üretir.
+
+> **Performans İpucu:** Büyük projelerde vitrine 0 KB editör JS'i göndermek için bu üç controller'ı `app.js` yerine yalnızca admin giriş noktanızda (`assets/panel.js`) tembel (lazy) yükleyebilirsiniz.
 
 ---
 
@@ -200,7 +234,7 @@ final class HomeController extends AbstractController
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-    <link rel="stylesheet" href="{{ asset('@liveux/page-builder-bundle/styles/page-builder.css') }}">
+    <link rel="stylesheet" href="{{ asset('@liveux/page-builder-bundle/styles/page-builder-frontend.css') }}">
     <script defer src="{{ asset('@liveux/page-builder-bundle/frontend/page-builder-frontend.js') }}"></script>
 </head>
 <body class="pb-root">
@@ -511,9 +545,9 @@ liveux_page_builder:
 | `liveux:page-builder:audit` | Kayıtlı tüm sayfaları tarar, sağlık puanını (`0–100`) ve uyarıları listeler. |
 | `liveux:page-builder:blocks` | Kayıtlı tüm çekirdek ve özel `#[AsPageBlock]` bloklarını listeler. |
 | `liveux:page-builder:export <code>` | Bir sayfayı (bloklar + SEO meta) taşınabilir JSON olarak dışa aktarır. |
-| `liveux:page-builder:import <code> <file>` | JSON sayfa dosyasını boyut, derinlik ve güvenlik kontrolleriyle içe aktarır. |
+| `liveux:page-builder:import <file> [--key=<code>]` | JSON sayfa dosyasını boyut, derinlik ve güvenlik kontrolleriyle içe aktarır. |
 | `liveux:page-builder:publish-scheduled` | Zamanı gelmiş zamanlanmış taslakları kalıcı yayınlanmış revizyona terfi ettirir. |
-| `liveux:page-builder:cache:clear` | Önbellekteki PageBuilder parçalarını temizler (`--tags=...` destekler). |
+| `liveux:page-builder:cache:clear` | Önbellekteki PageBuilder parçalarını temizler (`--tag=...` destekler). |
 
 ---
 

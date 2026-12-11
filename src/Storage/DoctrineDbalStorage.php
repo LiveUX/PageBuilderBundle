@@ -224,7 +224,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
         return $this->withSchemaFallback(function (): array {
             $rows = $this->connection->fetchAllAssociative(
                 sprintf("SELECT * FROM %s WHERE draft_json LIKE :needle", $this->pagesTable()),
-                ['needle' => '%"schedule":{"publishAt":%'],
+                ['needle' => '%"publishAt"%'],
             );
 
             $docs = [];
@@ -249,8 +249,9 @@ final class DoctrineDbalStorage implements PageStorageInterface
                 ? 'id, version, blocks_json, created_at, created_by, note'
                 : 'id, version, created_at, created_by, note';
 
+            $boundedLimit = min(self::MAX_REVISIONS_PER_PAGE, max(1, $limit));
             $rows = $this->connection->fetchAllAssociative(
-                sprintf('SELECT %s FROM %s WHERE page_key = :key ORDER BY created_at DESC, version DESC LIMIT %d', $columns, $this->revisionsTable(), max(1, $limit)),
+                sprintf('SELECT %s FROM %s WHERE page_key = :key ORDER BY created_at DESC, version DESC LIMIT %d', $columns, $this->revisionsTable(), $boundedLimit),
                 ['key' => $key->toString()],
             );
 
@@ -302,12 +303,13 @@ final class DoctrineDbalStorage implements PageStorageInterface
         return $this->withSchemaFallback(function (): array {
             $rows = $this->connection->fetchAllAssociative(
                 sprintf(
-                    "SELECT page_key, published_json, draft_json FROM %s WHERE (published_json IS NOT NULL OR draft_json LIKE :schedHint) AND code NOT LIKE :internalPrefix ESCAPE '!' ORDER BY code ASC",
+                    "SELECT page_key, published_json, CASE WHEN draft_json LIKE :schedHintSelect THEN draft_json ELSE NULL END AS draft_json FROM %s WHERE (published_json IS NOT NULL OR draft_json LIKE :schedHintWhere) AND code NOT LIKE :internalPrefix ESCAPE '!' ORDER BY code ASC",
                     $this->pagesTable(),
                 ),
                 [
                     'internalPrefix' => '!_!_%',
-                    'schedHint' => '%"publishAt":%',
+                    'schedHintSelect' => '%"publishAt"%',
+                    'schedHintWhere' => '%"publishAt"%',
                 ],
             );
 
@@ -323,7 +325,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
                 }
 
                 $draftJson = is_string($row['draft_json'] ?? null) ? $row['draft_json'] : '';
-                if ($draftJson !== '' && str_contains($draftJson, '"publishAt":')) {
+                if ($draftJson !== '' && str_contains($draftJson, '"publishAt"')) {
                     $draftDecoded = json_decode($draftJson, true);
                     if (is_array($draftDecoded) && !array_is_list($draftDecoded) && isset($draftDecoded['__pb'])) {
                         $schedule = PageSchedule::fromArray($draftDecoded['schedule'] ?? null);
@@ -423,7 +425,11 @@ final class DoctrineDbalStorage implements PageStorageInterface
             $pages->setPrimaryKey(['page_key']);
             $pages->addIndex(['code', 'locale', 'theme', 'channel'], $this->indexName('pages_lookup'));
             $pages->addOption('engine', 'InnoDB');
-            $schemaManager->createTable($pages);
+            try {
+                $schemaManager->createTable($pages);
+            } catch (TableExistsException) {
+                // Concurrent first-boot request already created this table.
+            }
         }
 
         if (!$schemaManager->tablesExist([$this->revisionsTable()])) {
@@ -438,7 +444,11 @@ final class DoctrineDbalStorage implements PageStorageInterface
             $rev->setPrimaryKey(['id']);
             $rev->addIndex(['page_key', 'created_at', 'version'], $this->indexName('rev_page'));
             $rev->addOption('engine', 'InnoDB');
-            $schemaManager->createTable($rev);
+            try {
+                $schemaManager->createTable($rev);
+            } catch (TableExistsException) {
+                // Concurrent first-boot request already created this table.
+            }
         }
 
         if (!$schemaManager->tablesExist([$this->referencesTable()])) {
@@ -452,7 +462,11 @@ final class DoctrineDbalStorage implements PageStorageInterface
             $ref->addIndex(['ref_type', 'ref_id'], $this->indexName('ref_lookup'));
             $ref->addIndex(['page_key'], $this->indexName('ref_page'));
             $ref->addOption('engine', 'InnoDB');
-            $schemaManager->createTable($ref);
+            try {
+                $schemaManager->createTable($ref);
+            } catch (TableExistsException) {
+                // Concurrent first-boot request already created this table.
+            }
         }
 
         $this->schemaEnsured = true;
@@ -618,11 +632,14 @@ final class DoctrineDbalStorage implements PageStorageInterface
         }
 
         $usages = $this->referenceExtractor->extractDocument($doc);
-        if ($previous !== null && $usages == $this->referenceExtractor->extractDocument($previous)) {
+        if (
+            $previous !== null
+            && $this->canonicalUsageTuples($usages) === $this->canonicalUsageTuples($this->referenceExtractor->extractDocument($previous))
+        ) {
             return;
         }
 
-        $this->connection->delete($this->referencesTable(), ['page_key' => $doc->key->toString()]);
+        $this->connection->delete($this->referencesTable(), ['page_key' => mb_substr($doc->key->toString(), 0, 191)]);
         if ($usages === []) {
             return;
         }
@@ -632,11 +649,11 @@ final class DoctrineDbalStorage implements PageStorageInterface
             $params = [];
             foreach ($chunk as $u) {
                 $placeholders[] = '(?, ?, ?, ?, ?, ?)';
-                $params[] = $u->pageKey;
-                $params[] = $u->status;
-                $params[] = $u->blockId;
-                $params[] = $u->blockType;
-                $params[] = $u->refType;
+                $params[] = mb_substr($u->pageKey, 0, 191);
+                $params[] = mb_substr($u->status, 0, 16);
+                $params[] = mb_substr($u->blockId, 0, 64);
+                $params[] = mb_substr($u->blockType, 0, 120);
+                $params[] = mb_substr($u->refType, 0, 48);
                 $params[] = mb_substr($u->refId, 0, 191);
             }
 
@@ -649,6 +666,26 @@ final class DoctrineDbalStorage implements PageStorageInterface
                 $params,
             );
         }
+    }
+
+    /**
+     * @param list<ReferenceUsage> $usages
+     *
+     * @return list<array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string}>
+     */
+    private function canonicalUsageTuples(array $usages): array
+    {
+        return array_map(
+            static fn (ReferenceUsage $u): array => [
+                mb_substr($u->pageKey, 0, 191),
+                mb_substr($u->status, 0, 16),
+                mb_substr($u->blockId, 0, 64),
+                mb_substr($u->blockType, 0, 120),
+                mb_substr($u->refType, 0, 48),
+                mb_substr($u->refId, 0, 191),
+            ],
+            $usages,
+        );
     }
 
     /**
@@ -719,7 +756,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
      */
     private function decodePayload(string $json): array
     {
-        $decoded = json_decode($json, true);
+        $decoded = json_decode($json, true, 64);
         if (!is_array($decoded)) {
             return ['blocks' => [], 'meta' => [], 'schedule' => null];
         }

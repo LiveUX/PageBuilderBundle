@@ -14,9 +14,13 @@ use Symfony\Contracts\Service\ResetInterface;
 final class VariantAssigner implements ResetInterface
 {
     public const string COOKIE_PREFIX = 'pb_ab_';
+    public const string TOUCHED_RESPONSE_ATTR = '_liveux_pb_ab_touched';
 
     /** @var array<string, string> */
     private array $assigned = [];
+
+    /** @var array<string, true> */
+    private array $cookieTouchedSlugs = [];
 
     /** @var array<string, string> */
     private array $pendingCookies = [];
@@ -37,6 +41,10 @@ final class VariantAssigner implements ResetInterface
     {
         $slug = self::sanitizeKey($experimentKey);
         if (isset($this->assigned[$slug])) {
+            if (isset($this->cookieTouchedSlugs[$slug])) {
+                $this->markTouchedResponse();
+            }
+
             return $this->assigned[$slug];
         }
 
@@ -46,6 +54,8 @@ final class VariantAssigner implements ResetInterface
         $existing = $cookies[$cookieName] ?? null;
         if ($existing === 'a' || $existing === 'b') {
             $this->touchedCookie = true;
+            $this->cookieTouchedSlugs[$slug] = true;
+            $this->markTouchedResponse();
 
             return $this->assigned[$slug] = $existing;
         }
@@ -53,9 +63,13 @@ final class VariantAssigner implements ResetInterface
         $clamped = max(0, min(100, $splitPercent));
         $variant = $clamped <= 0 ? 'a' : ($clamped >= 100 ? 'b' : (random_int(1, 100) <= $clamped ? 'b' : 'a'));
         $this->assigned[$slug] = $variant;
-        if ($request !== null && count($this->pendingCookies) < 20) {
-            $this->pendingCookies[$cookieName] = $variant;
+        if ($request !== null) {
+            if (count($this->pendingCookies) < 20) {
+                $this->pendingCookies[$cookieName] = $variant;
+            }
             $this->touchedCookie = true;
+            $this->cookieTouchedSlugs[$slug] = true;
+            $this->markTouchedResponse();
         }
 
         return $variant;
@@ -80,8 +94,21 @@ final class VariantAssigner implements ResetInterface
     public function reset(): void
     {
         $this->assigned = [];
+        $this->cookieTouchedSlugs = [];
         $this->pendingCookies = [];
         $this->touchedCookie = false;
+    }
+
+    private function markTouchedResponse(): void
+    {
+        $current = $this->requestStack?->getCurrentRequest();
+        if ($current !== null) {
+            $current->attributes->set(self::TOUCHED_RESPONSE_ATTR, true);
+        }
+        $main = $this->requestStack?->getMainRequest();
+        if ($main !== null && $main !== $current) {
+            $main->attributes->set(self::TOUCHED_RESPONSE_ATTR, true);
+        }
     }
 
     public static function sanitizeKey(string $raw): string

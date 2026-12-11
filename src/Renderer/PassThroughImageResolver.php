@@ -23,19 +23,32 @@ final class PassThroughImageResolver implements ImageUrlResolverInterface
             return null;
         }
 
-        $scheme = parse_url($trimmed, PHP_URL_SCHEME);
+        $parts = parse_url($trimmed);
+        if (!is_array($parts)) {
+            return null;
+        }
+
+        $scheme = $parts['scheme'] ?? null;
         if (is_string($scheme) && $scheme !== '') {
-            $host = parse_url($trimmed, PHP_URL_HOST);
+            $host = $parts['host'] ?? null;
+            if (preg_match('/\s/', $trimmed) === 1) {
+                return null;
+            }
 
             return (preg_match('~^https?://~i', $trimmed) === 1 && is_string($host) && $host !== '')
                 ? $trimmed
                 : null;
         }
 
-        if (str_starts_with($trimmed, '/')) {
-            return $trimmed;
+        if (str_contains($trimmed, ':')) {
+            return null;
         }
 
-        return '/' . $trimmed;
+        $encoded = str_replace([' ', ','], ['%20', '%2C'], $trimmed);
+        if (str_starts_with($encoded, '/')) {
+            return $encoded;
+        }
+
+        return '/' . $encoded;
     }
 }

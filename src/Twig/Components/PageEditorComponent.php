@@ -31,6 +31,7 @@ use LiveUX\PageBuilderBundle\Service\UiTranslator;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Contracts\Service\ResetInterface;
 use Symfony\UX\LiveComponent\Attribute\AsLiveComponent;
 use Symfony\UX\LiveComponent\Attribute\LiveAction;
 use Symfony\UX\LiveComponent\Attribute\LiveArg;
@@ -51,6 +52,9 @@ final class PageEditorComponent
     private const int MAX_TOTAL_BLOCKS = 500;
     private const int MAX_SLOTS_PER_BLOCK = 10;
     private const int MAX_CHILDREN_PER_SLOT = 20;
+    private const int MAX_BLOCKS_JSON_BYTES = 1_048_576;
+    private const int MAX_UNDO_BYTES = 262_144;
+    private const int MAX_STYLE_KEYS = 32;
 
     #[LiveProp]
     public string $page = 'home';
@@ -113,6 +117,8 @@ final class PageEditorComponent
     /** @var ?list<BlockInstance> */
     private ?array $cachedInstances = null;
 
+    private bool $lastWriteFailed = false;
+
     public function __construct(
         private readonly PageManager $pageManager,
         private readonly BlockRegistry $blockRegistry,
@@ -143,6 +149,10 @@ final class PageEditorComponent
     public function canEditMenus(): bool
     {
         if ($this->menuBridge === null) {
+            return false;
+        }
+
+        if ($this->authChecker !== null && !$this->authChecker->isGranted(PageBuilderPermissions::EDIT_DRAFT)) {
             return false;
         }
 
@@ -195,7 +205,17 @@ final class PageEditorComponent
             return;
         }
 
+        if ($this->blockRegistry->has(MenuBlock::BLOCK_TYPE)) {
+            $menuBlockHandler = $this->blockRegistry->get(MenuBlock::BLOCK_TYPE);
+            if ($menuBlockHandler instanceof ResetInterface) {
+                $menuBlockHandler->reset();
+            }
+        }
+
         $this->updateField($blockId, 'menuCode', $menu->code, 'select');
+        if ($this->lastWriteFailed) {
+            return;
+        }
         $this->editingMenuCode = $menu->code;
         $this->flashMessage = $this->t('page_builder.nav.flash_created', 'Menu "%name%" created. Add your links below.', [
             '%name%' => $menu->name,
@@ -219,7 +239,7 @@ final class PageEditorComponent
     #[LiveAction]
     public function closeMenuEditor(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->editingMenuCode = null;
     }
 
@@ -262,7 +282,7 @@ final class PageEditorComponent
     #[PreReRender]
     public function guardReRender(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         if (!in_array($this->viewport, ['desktop', 'tablet', 'mobile'], true)) {
             $this->viewport = 'desktop';
         }
@@ -277,7 +297,7 @@ final class PageEditorComponent
 
     public function mount(string $page = 'home', string $locale = 'default', string $theme = 'default', string $channel = 'default'): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->page = PageKey::sanitizeSegment($page, 'home', 64);
         $this->locale = PageKey::sanitizeSegment($locale, 'default', 24);
         $this->theme = PageKey::sanitizeSegment($theme, 'default', 48);
@@ -286,12 +306,12 @@ final class PageEditorComponent
         $doc = $this->pageManager->load($this->pageKey());
         if ($doc !== null) {
             $upgraded = array_map(fn (BlockInstance $b): array => $this->upgradeBlockTree($b)->toArray(), $doc->draftBlocks);
-            $this->writeBlocks($upgraded, false, false);
+            $this->writeBlocks($upgraded, false, false, false);
             $this->loadPageMeta($doc->draftMeta);
             $this->scheduledAt = $this->formatScheduleInput($doc->schedule);
             $this->version = $doc->version;
         } else {
-            $this->writeBlocks([], false, false);
+            $this->writeBlocks([], false, false, false);
             $this->loadPageMeta([]);
             $this->scheduledAt = null;
             $this->version = 0;
@@ -320,15 +340,19 @@ final class PageEditorComponent
         }
 
         $previousJson = array_pop($stack);
-        $this->writeUndoStack($stack);
-
         $decoded = json_decode($previousJson, true);
         if (!is_array($decoded)) {
+            $this->writeUndoStack($stack);
+
             return;
         }
 
         $list = array_values(array_filter($decoded, static fn (mixed $v): bool => is_array($v)));
-        $this->writeBlocks($list, true, false);
+        $this->writeBlocks($list, true, false, false);
+        if ($this->lastWriteFailed) {
+            return;
+        }
+        $this->writeUndoStack($stack);
         ++$this->stateRevision;
         if ($this->selectedBlockId !== null && $this->getSelectedBlockSchema() === null) {
             $this->selectedBlockId = null;
@@ -497,7 +521,7 @@ final class PageEditorComponent
      */
     public function getRevisions(): array
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
 
         return $this->pageManager->listRevisions($this->pageKey(), 10, false);
     }
@@ -528,7 +552,9 @@ final class PageEditorComponent
         } else {
             array_splice($blocks, $index, 0, [$instance->toArray()]);
         }
-        $this->writeBlocks($blocks);
+        if (!$this->writeBlocks($blocks)) {
+            return;
+        }
 
         $this->selectedBlockId = $instance->id;
         $this->flashMessage = $this->t('page_builder.flash.block_added', 'Added "%label%" block.', ['%label%' => $this->getBlockLabel($type)]);
@@ -593,7 +619,9 @@ final class PageEditorComponent
             return;
         }
 
-        $this->writeBlocks($blocks);
+        if (!$this->writeBlocks($blocks)) {
+            return;
+        }
         $this->selectedBlockId = $instance->id;
         $this->flashMessage = $this->t('page_builder.flash.slot_block_added', 'Added "%label%" to %slot%.', [
             '%label%' => $this->getBlockLabel($type),
@@ -604,28 +632,28 @@ final class PageEditorComponent
     #[LiveAction]
     public function selectBlock(#[LiveArg] ?string $blockId = null): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->selectedBlockId = ($blockId !== null && $blockId !== '') ? $blockId : null;
     }
 
     #[LiveAction]
     public function toggleOutline(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->showOutline = !$this->showOutline;
     }
 
     #[LiveAction]
     public function toggleHistory(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->showHistory = !$this->showHistory;
     }
 
     #[LiveAction]
     public function toggleJson(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->showJson = !$this->showJson;
     }
 
@@ -729,8 +757,9 @@ final class PageEditorComponent
 
             return true;
         })) {
-            $this->writeBlocks($blocks);
-            $this->flashMessage = $this->t('page_builder.flash.block_duplicated', 'Block duplicated.');
+            if ($this->writeBlocks($blocks)) {
+                $this->flashMessage = $this->t('page_builder.flash.block_duplicated', 'Block duplicated.');
+            }
         }
     }
 
@@ -824,7 +853,7 @@ final class PageEditorComponent
 
         if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $value, $type): bool {
             $blockType = (string) ($list[$idx]['type'] ?? '');
-            $resolvedType = $this->resolveSchemaFieldType($blockType, $field, $type);
+            $resolvedType = $this->resolveSchemaFieldType($blockType, $field);
             if ($resolvedType === null || $resolvedType === FieldType::REPEATER->value) {
                 return false;
             }
@@ -858,7 +887,7 @@ final class PageEditorComponent
 
         if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field): bool {
             $blockType = (string) ($list[$idx]['type'] ?? '');
-            if ($this->resolveSchemaFieldType($blockType, $field, '') !== FieldType::REPEATER->value) {
+            if ($this->resolveSchemaFieldType($blockType, $field) !== FieldType::REPEATER->value) {
                 return false;
             }
             $newItem = $this->buildRepeaterItemDefaults($blockType, $field);
@@ -877,8 +906,9 @@ final class PageEditorComponent
 
             return true;
         })) {
-            $this->writeBlocks($blocks);
-            $this->flashMessage = $this->t('page_builder.flash.item_added', 'Added item.');
+            if ($this->writeBlocks($blocks)) {
+                $this->flashMessage = $this->t('page_builder.flash.item_added', 'Added item.');
+            }
         }
     }
 
@@ -905,7 +935,7 @@ final class PageEditorComponent
                 return false;
             }
             $blockType = (string) ($list[$idx]['type'] ?? '');
-            $resolvedType = $this->resolveRepeaterSubFieldType($blockType, $field, $subField, $type);
+            $resolvedType = $this->resolveRepeaterSubFieldType($blockType, $field, $subField);
             if ($resolvedType === null) {
                 return false;
             }
@@ -929,7 +959,7 @@ final class PageEditorComponent
 
         if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $index): bool {
             $blockType = (string) ($list[$idx]['type'] ?? '');
-            if ($this->resolveSchemaFieldType($blockType, $field, '') !== FieldType::REPEATER->value) {
+            if ($this->resolveSchemaFieldType($blockType, $field) !== FieldType::REPEATER->value) {
                 return false;
             }
             if (!isset($list[$idx]['data'][$field]) || !is_array($list[$idx]['data'][$field]) || !isset($list[$idx]['data'][$field][$index])) {
@@ -955,7 +985,7 @@ final class PageEditorComponent
 
         if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $index, $direction): bool {
             $blockType = (string) ($list[$idx]['type'] ?? '');
-            if ($this->resolveSchemaFieldType($blockType, $field, '') !== FieldType::REPEATER->value) {
+            if ($this->resolveSchemaFieldType($blockType, $field) !== FieldType::REPEATER->value) {
                 return false;
             }
             if (!isset($list[$idx]['data'][$field]) || !is_array($list[$idx]['data'][$field])) {
@@ -1016,8 +1046,18 @@ final class PageEditorComponent
                 if (preg_match('/^[a-zA-Z0-9_-]{1,40}$/', $key) !== 1) {
                     return false;
                 }
+                $safeVal = BlockInstance::sanitizeStyleValue($value);
+                if ($safeVal === null) {
+                    return false;
+                }
                 $list[$idx]['style'] ??= [];
-                $list[$idx]['style'][$key] = mb_substr(trim($value), 0, 120);
+                if (!is_array($list[$idx]['style'])) {
+                    $list[$idx]['style'] = [];
+                }
+                if (!array_key_exists($key, $list[$idx]['style']) && count($list[$idx]['style']) >= self::MAX_STYLE_KEYS) {
+                    return false;
+                }
+                $list[$idx]['style'][$key] = $safeVal;
 
                 return true;
             }
@@ -1079,11 +1119,17 @@ final class PageEditorComponent
             }
         }
 
+        $this->writeBlocks($valid);
+        if ($this->lastWriteFailed) {
+            return;
+        }
         $rawMeta = !$isList ? ($decoded['draftMeta'] ?? $decoded['meta'] ?? null) : null;
         if (is_array($rawMeta)) {
             $this->loadPageMeta($rawMeta);
         }
-        $this->writeBlocks($valid);
+        if ($this->selectedBlockId !== null && $this->getSelectedBlockSchema() === null) {
+            $this->selectedBlockId = null;
+        }
         $this->refreshDirtyState();
         ++$this->stateRevision;
         $this->flashMessage = $this->t('page_builder.flash.json_imported', 'Imported %count% blocks from JSON.', ['%count%' => count($valid)]);
@@ -1091,7 +1137,7 @@ final class PageEditorComponent
 
     public function getExportJson(): string
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
 
         $payload = [
             'page' => $this->pageKey()->toString(),
@@ -1109,8 +1155,16 @@ final class PageEditorComponent
     public function autoFixIssue(#[LiveArg] string $issueCode, #[LiveArg] ?string $blockId = null): void
     {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
-        $fixed = $this->pageAuditor->autoFix($this->pageKey(), $this->getBlockInstances(), $issueCode, $blockId);
-        $this->writeBlocks(array_map(static fn (BlockInstance $b): array => $b->toArray(), $fixed));
+        $before = $this->getBlockInstances();
+        $beforeRaw = array_map(static fn (BlockInstance $b): array => $b->toArray(), $before);
+        $fixed = $this->pageAuditor->autoFix($this->pageKey(), $before, $issueCode, $blockId);
+        $fixedRaw = array_map(static fn (BlockInstance $b): array => $b->toArray(), $fixed);
+        if ($fixedRaw === $beforeRaw) {
+            return;
+        }
+        if (!$this->writeBlocks($fixedRaw)) {
+            return;
+        }
         ++$this->stateRevision;
         $this->flashMessage = $this->t('page_builder.flash.autofix_applied', 'Applied automatic audit fix.');
     }
@@ -1197,6 +1251,13 @@ final class PageEditorComponent
             }
         }
 
+        $encodedPreview = json_encode($sanitizedRaw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        if (strlen($encodedPreview) > self::MAX_BLOCKS_JSON_BYTES) {
+            $this->errorMessage = 'Page payload exceeds the 1 MB safety limit.';
+
+            return;
+        }
+
         $sanitizedInstances = array_map(static fn (array $r): BlockInstance => BlockInstance::fromArray($r), $sanitizedRaw);
         try {
             $doc = $this->pageManager->saveDraft($this->pageKey(), $sanitizedInstances, $this->version, $this->currentUsername(), $this->getPageMeta());
@@ -1206,14 +1267,17 @@ final class PageEditorComponent
             return;
         }
 
-        $this->writeBlocks($sanitizedRaw, false, true);
+        $this->writeBlocks($sanitizedRaw, false, true, false);
         ++$this->stateRevision;
+        if ($this->selectedBlockId !== null && $this->getSelectedBlockSchema() === null) {
+            $this->selectedBlockId = null;
+        }
         $this->loadPageMeta($doc->draftMeta);
         $this->version = $doc->version;
         $this->savedBlocksHash = $this->computeStateHash();
         $this->hasUnsavedChanges = false;
         $this->comparingRevisionId = null;
-        $this->flashMessage = sprintf('Restored revision to draft (v%d).', $doc->version);
+        $this->flashMessage = $this->t('page_builder.flash.revision_restored', 'Restored revision to draft (v%version%).', ['%version%' => $doc->version]);
     }
 
     private function pageKey(): PageKey
@@ -1232,51 +1296,43 @@ final class PageEditorComponent
             && ($this->authChecker === null || $this->authChecker->isGranted(PageBuilderPermissions::RAW_HTML));
     }
 
-    private function resolveSchemaFieldType(string $blockType, string $field, string $fallbackType): ?string
+    private function resolveSchemaFieldType(string $blockType, string $field): ?string
     {
-        if (preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/', $field) !== 1) {
+        if (preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/', $field) !== 1 || !$this->blockRegistry->has($blockType)) {
             return null;
         }
 
-        if ($this->blockRegistry->has($blockType)) {
-            foreach ($this->blockRegistry->get($blockType)->getSchema()->getFields() as $def) {
-                if ($def->name === $field) {
-                    return $def->type->value;
-                }
+        foreach ($this->blockRegistry->get($blockType)->getSchema()->getFields() as $def) {
+            if ($def->name === $field) {
+                return $def->type->value;
             }
-
-            return null;
         }
 
-        $parsed = FieldType::tryFrom($fallbackType);
-
-        return ($parsed !== null && $parsed !== FieldType::REPEATER) ? $parsed->value : null;
+        return null;
     }
 
-    private function resolveRepeaterSubFieldType(string $blockType, string $field, string $subField, string $fallbackType): ?string
+    private function resolveRepeaterSubFieldType(string $blockType, string $field, string $subField): ?string
     {
-        if (preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/', $field) !== 1 || preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/', $subField) !== 1) {
+        if (
+            preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/', $field) !== 1
+            || preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/', $subField) !== 1
+            || !$this->blockRegistry->has($blockType)
+        ) {
             return null;
         }
 
-        if ($this->blockRegistry->has($blockType)) {
-            foreach ($this->blockRegistry->get($blockType)->getSchema()->getFields() as $def) {
-                if ($def->name !== $field || $def->type !== FieldType::REPEATER) {
-                    continue;
-                }
-                foreach ($def->children as $child) {
-                    if ($child->name === $subField) {
-                        return $child->type->value;
-                    }
+        foreach ($this->blockRegistry->get($blockType)->getSchema()->getFields() as $def) {
+            if ($def->name !== $field || $def->type !== FieldType::REPEATER) {
+                continue;
+            }
+            foreach ($def->children as $child) {
+                if ($child->name === $subField) {
+                    return $child->type->value;
                 }
             }
-
-            return null;
         }
 
-        $parsed = FieldType::tryFrom($fallbackType);
-
-        return ($parsed !== null && $parsed !== FieldType::REPEATER) ? $parsed->value : null;
+        return null;
     }
 
     private function castFieldValue(
@@ -1291,7 +1347,17 @@ final class PageEditorComponent
         }
 
         if ($type === FieldType::ENTITY_PICKER->value) {
-            return implode(',', EntityPickerRegistry::sanitizeIds($value));
+            $ids = EntityPickerRegistry::sanitizeIds($value);
+            $def = $this->findSchemaFieldDefinition($blockType, $field, $subField);
+            if ($def !== null && !((bool) ($def->options['multiple'] ?? false))) {
+                $ids = array_slice($ids, 0, 1);
+            }
+
+            return implode(',', $ids);
+        }
+
+        if ($type === FieldType::SELECT->value || $type === FieldType::COLOR_TOKEN->value) {
+            return $this->castSelectFieldValue($value, $blockType, $field, $subField);
         }
 
         if ($type === FieldType::NUMBER->value) {
@@ -1312,6 +1378,31 @@ final class PageEditorComponent
         }
 
         return $value;
+    }
+
+    private function castSelectFieldValue(string $value, string $blockType, string $field, ?string $subField): string|int
+    {
+        $def = $this->findSchemaFieldDefinition($blockType, $field, $subField);
+        $choices = $def !== null && is_array($def->options['choices'] ?? null)
+            ? array_values($def->options['choices'])
+            : [];
+        if ($choices === []) {
+            return $value;
+        }
+
+        foreach ($choices as $choice) {
+            if (is_scalar($choice) && (string) $choice === $value) {
+                return is_int($choice) && is_numeric($value) ? $choice : $value;
+            }
+        }
+
+        if ($def !== null && is_int($def->default)) {
+            return $def->default;
+        }
+
+        return $def !== null && is_scalar($def->default)
+            ? (string) $def->default
+            : (is_int($choices[0] ?? null) ? $choices[0] : (is_scalar($choices[0] ?? null) ? (string) $choices[0] : ''));
     }
 
     private function findSchemaFieldDefinition(string $blockType, string $field, ?string $subField = null): ?FieldDefinition
@@ -1524,18 +1615,10 @@ final class PageEditorComponent
 
         $rawSlots = isset($raw['slots']) && is_array($raw['slots']) ? $raw['slots'] : [];
         $raw['slots'] = [];
-        $raw = BlockInstance::fromArray($raw)->toArray();
+        $flatInstance = BlockInstance::fromArray($raw);
+        $raw = $flatInstance->toArray();
         $raw['note'] = mb_substr($raw['note'], 0, 500);
-        if ($rawSlots !== []) {
-            $raw['slots'] = $rawSlots;
-        }
-
-        $id = is_string($raw['id'] ?? null) ? trim($raw['id']) : '';
-        if ($id === '' || preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id) !== 1 || isset($seenIds[$id])) {
-            $id = 'blk_' . bin2hex(random_bytes(5));
-        }
-        $seenIds[$id] = true;
-        $raw['id'] = $id;
+        $raw['id'] = $this->sanitizeImportedBlockId($raw['id'] ?? null, $seenIds);
 
         $type = is_string($raw['type'] ?? null) ? $raw['type'] : '';
         $rawData = is_array($raw['data'] ?? null) ? $raw['data'] : [];
@@ -1547,57 +1630,85 @@ final class PageEditorComponent
         }
         $raw['data'] = $rawData;
 
-        if ($depth >= $this->maxSlotDepth) {
+        if ($depth >= $this->maxSlotDepth || $rawSlots === []) {
             $raw['slots'] = [];
 
             return $raw;
         }
 
-        if (isset($raw['slots']) && is_array($raw['slots'])) {
-            $allowedSlotNames = null;
-            if ($this->blockRegistry->has($type)) {
-                $handler = $this->blockRegistry->get($type);
-                if ($handler instanceof SlotContainerInterface) {
-                    $allowedSlotNames = array_keys($handler->getSlotDefinitions(BlockInstance::fromArray($raw)));
-                } else {
-                    $raw['slots'] = [];
-
-                    return $raw;
-                }
-            }
-
-            $cleanSlots = [];
-            foreach (array_slice($raw['slots'], 0, self::MAX_SLOTS_PER_BLOCK, true) as $slotName => $children) {
-                if (!is_string($slotName) || !is_array($children)) {
-                    continue;
-                }
-                if ($allowedSlotNames !== null && !in_array($slotName, $allowedSlotNames, true)) {
-                    continue;
-                }
-                $cleanChildren = [];
-                foreach (array_slice($children, 0, self::MAX_CHILDREN_PER_SLOT) as $child) {
-                    if ($totalBlocks >= self::MAX_TOTAL_BLOCKS) {
-                        break;
-                    }
-                    if (!is_array($child)) {
-                        continue;
-                    }
-                    $childType = (string) ($child['type'] ?? '');
-                    $meta = $this->blockRegistry->getMetadata($childType);
-                    if ($meta !== null && !$meta->allowInSlots) {
-                        continue;
-                    }
-                    $cleanChild = $this->sanitizeImportedRawBlock($child, $canUseRawHtml, $depth + 1, $seenIds, $totalBlocks);
-                    if ($cleanChild !== null) {
-                        $cleanChildren[] = $cleanChild;
-                    }
-                }
-                $cleanSlots[$slotName] = $cleanChildren;
-            }
-            $raw['slots'] = $cleanSlots;
-        }
+        $raw['slots'] = $this->sanitizeImportedSlotMap($type, $flatInstance->withData($rawData), $rawSlots, $canUseRawHtml, $depth, $seenIds, $totalBlocks);
 
         return $raw;
+    }
+
+    /**
+     * @param array<string, true> $seenIds
+     */
+    private function sanitizeImportedBlockId(mixed $rawId, array &$seenIds): string
+    {
+        $id = is_string($rawId) ? trim($rawId) : '';
+        if ($id === '' || preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id) !== 1 || isset($seenIds[$id])) {
+            $id = 'blk_' . bin2hex(random_bytes(5));
+        }
+        $seenIds[$id] = true;
+
+        return $id;
+    }
+
+    /**
+     * @param array<mixed, mixed> $rawSlots
+     * @param array<string, true> $seenIds
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function sanitizeImportedSlotMap(
+        string $type,
+        BlockInstance $flatBlock,
+        array $rawSlots,
+        bool $canUseRawHtml,
+        int $depth,
+        array &$seenIds,
+        int &$totalBlocks,
+    ): array {
+        $allowedSlotNames = null;
+        if ($this->blockRegistry->has($type)) {
+            $handler = $this->blockRegistry->get($type);
+            if (!$handler instanceof SlotContainerInterface) {
+                return [];
+            }
+            $allowedSlotNames = array_keys($handler->getSlotDefinitions($flatBlock));
+        }
+
+        $cleanSlots = [];
+        foreach (array_slice($rawSlots, 0, self::MAX_SLOTS_PER_BLOCK, true) as $slotName => $children) {
+            if (!is_string($slotName) || preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/', $slotName) !== 1 || !is_array($children)) {
+                continue;
+            }
+            if ($allowedSlotNames !== null && !in_array($slotName, $allowedSlotNames, true)) {
+                continue;
+            }
+            $cleanChildren = [];
+            foreach (array_slice($children, 0, self::MAX_CHILDREN_PER_SLOT) as $child) {
+                if ($totalBlocks >= self::MAX_TOTAL_BLOCKS) {
+                    break;
+                }
+                if (!is_array($child)) {
+                    continue;
+                }
+                $childType = (string) ($child['type'] ?? '');
+                $meta = $this->blockRegistry->getMetadata($childType);
+                if ($meta !== null && !$meta->allowInSlots) {
+                    continue;
+                }
+                $cleanChild = $this->sanitizeImportedRawBlock($child, $canUseRawHtml, $depth + 1, $seenIds, $totalBlocks);
+                if ($cleanChild !== null) {
+                    $cleanChildren[] = $cleanChild;
+                }
+            }
+            $cleanSlots[$slotName] = $cleanChildren;
+        }
+
+        return $cleanSlots;
     }
 
     /**
@@ -1660,15 +1771,22 @@ final class PageEditorComponent
     /**
      * @param list<array<string, mixed>> $blocks
      */
-    private function writeBlocks(array $blocks, bool $markDirty = true, bool $pushUndo = true): void
+    private function writeBlocks(array $blocks, bool $markDirty = true, bool $pushUndo = true, bool $enforceSizeLimit = true): bool
     {
+        $this->lastWriteFailed = false;
         $normalizedBlocks = array_values($blocks);
         $nextJson = json_encode(
             $normalizedBlocks,
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
         );
+        if ($enforceSizeLimit && strlen($nextJson) > self::MAX_BLOCKS_JSON_BYTES) {
+            $this->lastWriteFailed = true;
+            $this->errorMessage = 'Page payload exceeds the 1 MB safety limit.';
+
+            return false;
+        }
         if ($nextJson === $this->blocksJson) {
-            return;
+            return false;
         }
 
         if ($pushUndo) {
@@ -1682,6 +1800,8 @@ final class PageEditorComponent
         if ($markDirty) {
             $this->refreshDirtyState();
         }
+
+        return true;
     }
 
     private function refreshDirtyState(): void
@@ -1700,7 +1820,7 @@ final class PageEditorComponent
         return $this->dateTimeParser ?? new LocalDateTimeParser();
     }
 
-    private function upgradeBlockTree(BlockInstance $block): BlockInstance
+    private function upgradeBlockTree(BlockInstance $block, int $depth = 0): BlockInstance
     {
         $upgraded = $block;
         if ($this->blockRegistry->has($block->type)) {
@@ -1724,14 +1844,14 @@ final class PageEditorComponent
             }
         }
 
-        if ($upgraded->slots === []) {
+        if ($depth >= 6 || $upgraded->slots === []) {
             return $upgraded;
         }
 
         $upgradedSlots = [];
         foreach ($upgraded->slots as $slotName => $children) {
             $upgradedSlots[$slotName] = array_map(
-                fn (BlockInstance $child): BlockInstance => $this->upgradeBlockTree($child),
+                fn (BlockInstance $child): BlockInstance => $this->upgradeBlockTree($child, $depth + 1),
                 $children,
             );
         }
@@ -1785,12 +1905,23 @@ final class PageEditorComponent
             $stack = array_slice($stack, -10);
         }
 
-        // Keep LiveComponent state lightweight (max 256 KB undo history)
-        while (count($stack) > 1 && strlen((string) json_encode($stack)) > 262144) {
-            array_shift($stack);
+        // Keep LiveComponent state lightweight (max 256 KB undo history) without repeated JSON encodes
+        $estimatedBytes = 2;
+        foreach ($stack as $entry) {
+            $estimatedBytes += strlen($entry) + 4;
+        }
+        while ($stack !== [] && $estimatedBytes > self::MAX_UNDO_BYTES) {
+            $dropped = array_shift($stack);
+            $estimatedBytes -= strlen($dropped) + 4;
         }
 
-        $this->writeUndoStack($stack);
+        $encoded = json_encode(array_values($stack), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        while ($stack !== [] && strlen($encoded) > self::MAX_UNDO_BYTES) {
+            array_shift($stack);
+            $encoded = json_encode(array_values($stack), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        }
+
+        $this->undoStackJson = $encoded;
     }
 
     /**
@@ -1810,6 +1941,17 @@ final class PageEditorComponent
     private function currentUsername(): ?string
     {
         return $this->tokenStorage?->getToken()?->getUser()?->getUserIdentifier();
+    }
+
+    private function denyUnlessViewable(): void
+    {
+        if (
+            $this->authChecker !== null
+            && !$this->authChecker->isGranted(PageBuilderPermissions::VIEW)
+            && !$this->authChecker->isGranted(PageBuilderPermissions::EDIT_DRAFT)
+        ) {
+            throw new AccessDeniedException(sprintf('Missing permission: %s', PageBuilderPermissions::VIEW));
+        }
     }
 
     private function denyUnless(string $permission): void

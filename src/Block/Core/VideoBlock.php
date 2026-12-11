@@ -100,7 +100,7 @@ final class VideoBlock extends AbstractPageBlock
         $isYoutubeHost = in_array($host, ['youtube.com', 'youtube-nocookie.com', 'youtu.be', 'music.youtube.com'], true);
         $isVimeoHost = in_array($host, ['vimeo.com', 'player.vimeo.com'], true);
 
-        if ($isYoutubeHost && preg_match('~(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})(?=$|[&#?/])~', $candidate, $m) === 1) {
+        if ($isYoutubeHost && preg_match('~(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})(?=$|[&#?/])~i', $candidate, $m) === 1) {
             return [
                 'provider' => 'youtube',
                 'embedUrl' => sprintf('https://www.youtube-nocookie.com/embed/%s?autoplay=1&rel=0', $m[1]),
@@ -110,7 +110,7 @@ final class VideoBlock extends AbstractPageBlock
             ];
         }
 
-        if ($isVimeoHost && preg_match('~vimeo\.com/(?:video/)?(\d{6,12})(?=$|[&#?/])~', $candidate, $m) === 1) {
+        if ($isVimeoHost && preg_match('~vimeo\.com/(?:video/)?(\d{6,12})(?=$|[&#?/])~i', $candidate, $m) === 1) {
             return [
                 'provider' => 'vimeo',
                 'embedUrl' => sprintf('https://player.vimeo.com/video/%s?autoplay=1&dnt=1', $m[1]),

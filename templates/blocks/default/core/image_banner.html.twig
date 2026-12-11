@@ -1,11 +1,12 @@
 {% set inEditor = is_editor|default(false) %}
+{% set fallbackUrl = data.desktopUrl ?: data.mobileUrl %}
 <figure data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-banner pb-ar-{{ data.aspectRatio|default('auto')|replace({'/': '-'}) }} {{ (data.rounded ?? true) ? 'pb-rounded' : '' }}">
-    {% if data.desktopUrl %}
+    {% if fallbackUrl %}
         {% set picture %}
             <picture>
-                {% if data.mobileUrl %}<source media="(max-width: 640px)" srcset="{{ data.mobileUrl }}">{% endif %}
+                {% if data.desktopUrl and data.mobileUrl %}<source media="(max-width: 640px)" srcset="{{ data.mobileUrl|replace({' ': '%20', ',': '%2C'}) }}">{% endif %}
                 <img
-                    src="{{ data.desktopUrl }}"
+                    src="{{ fallbackUrl }}"
                     alt="{{ data.alt|default(data.caption|default('')) }}"
                     {% if is_first|default(false) %}loading="eager" fetchpriority="high" decoding="sync"{% else %}loading="lazy" decoding="async"{% endif %}
                 >

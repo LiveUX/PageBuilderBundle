@@ -2,11 +2,17 @@ import { Controller } from '@hotwired/stimulus';
 import { getComponent } from '@symfony/ux-live-component';
 
 export default class extends Controller {
-    static targets = ['canvas', 'block'];
+    static targets = ['block', 'menuModal'];
+
+    initialize() {
+        this._prevFocusEl = null;
+        this._prevBodyOverflow = null;
+    }
 
     connect() {
         this.draggedBlockId = null;
         this._pendingAction = Promise.resolve();
+        this._copyOriginalLabel = '';
         this._beforeUnloadHandler = (event) => {
             if (this.element.dataset.hasUnsaved === '1') {
                 event.preventDefault();
@@ -40,9 +46,54 @@ export default class extends Controller {
             this._copyTimer = null;
         }
         if (this._copyBtn) {
-            this._copyBtn.textContent = this._copyBtn.dataset.originalLabel || '';
+            if (this._copyBtn.isConnected && (this._copyBtn.textContent || '').startsWith('✓') && this._copyOriginalLabel) {
+                this._copyBtn.textContent = this._copyOriginalLabel;
+            }
             this._copyBtn = null;
+            this._copyOriginalLabel = '';
         }
+        if (this._prevBodyOverflow !== null) {
+            document.body.style.overflow = this._prevBodyOverflow;
+            this._prevBodyOverflow = null;
+        }
+        this._prevFocusEl = null;
+    }
+
+    _visibleFocusables(root) {
+        return Array.from(root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+            .filter((el) => el instanceof HTMLElement && el.offsetParent !== null);
+    }
+
+    menuModalTargetConnected(el) {
+        if (this._prevFocusEl === null && document.activeElement instanceof HTMLElement) {
+            this._prevFocusEl = document.activeElement;
+        }
+        if (this._prevBodyOverflow === null) {
+            this._prevBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+        }
+        window.requestAnimationFrame(() => {
+            if (!el.isConnected) {
+                return;
+            }
+            const focusables = this._visibleFocusables(el);
+            if (focusables.length > 0) {
+                focusables[0].focus();
+            } else {
+                el.focus();
+            }
+        });
+    }
+
+    menuModalTargetDisconnected() {
+        if (this._prevBodyOverflow !== null) {
+            document.body.style.overflow = this._prevBodyOverflow;
+            this._prevBodyOverflow = null;
+        }
+        if (this._prevFocusEl && this._prevFocusEl.isConnected) {
+            this._prevFocusEl.focus();
+        }
+        this._prevFocusEl = null;
     }
 
     _callAction(name, params = {}) {
@@ -64,6 +115,9 @@ export default class extends Controller {
      * Ctrl/Cmd+S = Save Draft (commits the focused field first), Ctrl/Cmd+Z = Undo, Esc = close settings drawer.
      */
     async onKeydown(event) {
+        if (event.defaultPrevented || !this.element.isConnected) {
+            return;
+        }
         const key = (event.key || '').toLowerCase();
         const mod = event.ctrlKey || event.metaKey;
         const target = event.target;
@@ -77,20 +131,28 @@ export default class extends Controller {
                 return;
             }
             if (key === 'tab') {
-                const focusables = Array.from(modalBackdrop.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-                    .filter((el) => el.offsetParent !== null);
-                if (focusables.length > 0) {
-                    const first = focusables[0];
-                    const last = focusables[focusables.length - 1];
-                    if (event.shiftKey && (document.activeElement === first || !modalBackdrop.contains(document.activeElement))) {
-                        event.preventDefault();
-                        last.focus();
-                    } else if (!event.shiftKey && (document.activeElement === last || !modalBackdrop.contains(document.activeElement))) {
-                        event.preventDefault();
-                        first.focus();
-                    }
+                const focusables = this._visibleFocusables(modalBackdrop);
+                if (focusables.length === 0) {
+                    event.preventDefault();
+                    modalBackdrop.focus();
+                    return;
+                }
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+                if (event.shiftKey && (document.activeElement === first || !modalBackdrop.contains(document.activeElement))) {
+                    event.preventDefault();
+                    last.focus();
+                } else if (!event.shiftKey && (document.activeElement === last || !modalBackdrop.contains(document.activeElement))) {
+                    event.preventDefault();
+                    first.focus();
                 }
             }
+            return;
+        }
+
+        // Do not hijack shortcuts or Escape while an external modal (e.g. FileManager, Bootstrap, SweetAlert) is open
+        const externalModal = document.querySelector('[aria-modal="true"], dialog[open]');
+        if (externalModal && !this.element.contains(externalModal)) {
             return;
         }
 
@@ -116,11 +178,11 @@ export default class extends Controller {
     }
 
     onDragStart(event) {
-        if (event.target instanceof Element && event.target.closest('input, textarea, select, button, a')) {
+        const el = event.currentTarget;
+        if (el.getAttribute('draggable') === 'false' || (event.target instanceof Element && event.target.closest('input, textarea, select, button, a'))) {
             event.preventDefault();
             return;
         }
-        const el = event.currentTarget;
         this.draggedBlockId = el.dataset.blockId;
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', this.draggedBlockId || '');
@@ -128,11 +190,18 @@ export default class extends Controller {
     }
 
     onDragOver(event) {
+        const el = event.currentTarget;
+        if (!this.draggedBlockId || this.draggedBlockId === el.dataset.blockId || el.getAttribute('draggable') === 'false') {
+            return;
+        }
         event.preventDefault();
-        event.currentTarget.classList.add('pb-drag-over');
+        el.classList.add('pb-drag-over');
     }
 
     onDragLeave(event) {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+            return;
+        }
         event.currentTarget.classList.remove('pb-drag-over');
     }
 
@@ -140,14 +209,17 @@ export default class extends Controller {
         event.preventDefault();
         const target = event.currentTarget;
         target.classList.remove('pb-drag-over');
+        const draggedId = this.draggedBlockId;
+        this.draggedBlockId = null;
+        this.blockTargets.forEach((b) => b.classList.remove('pb-dragging', 'pb-drag-over'));
         const targetId = target.dataset.blockId;
 
-        if (!this.draggedBlockId || !targetId || this.draggedBlockId === targetId) {
+        if (!draggedId || !targetId || draggedId === targetId || target.getAttribute('draggable') === 'false') {
             return;
         }
 
         const ids = this.blockTargets.map((b) => b.dataset.blockId);
-        const fromIdx = ids.indexOf(this.draggedBlockId);
+        const fromIdx = ids.indexOf(draggedId);
         const toIdx = ids.indexOf(targetId);
         if (fromIdx < 0 || toIdx < 0) {
             return;
@@ -161,6 +233,7 @@ export default class extends Controller {
 
     onDragEnd(event) {
         event.currentTarget.classList.remove('pb-dragging');
+        this.blockTargets.forEach((b) => b.classList.remove('pb-dragging', 'pb-drag-over'));
         this.draggedBlockId = null;
     }
 
@@ -259,10 +332,6 @@ export default class extends Controller {
             slotName,
             type,
         });
-    }
-
-    stopPropagation(event) {
-        event.stopPropagation();
     }
 
     onScrollToBlock(event) {
@@ -428,18 +497,24 @@ export default class extends Controller {
             }
             if (this._copyTimer) {
                 window.clearTimeout(this._copyTimer);
-                if (this._copyBtn && this._copyBtn !== btn) {
-                    this._copyBtn.textContent = this._copyBtn.dataset.originalLabel || '';
+                if (this._copyBtn && this._copyBtn !== btn && this._copyBtn.isConnected && (this._copyBtn.textContent || '').startsWith('✓') && this._copyOriginalLabel) {
+                    this._copyBtn.textContent = this._copyOriginalLabel;
                 }
             }
-            if (!btn.dataset.originalLabel) {
-                btn.dataset.originalLabel = btn.textContent || '';
-            }
+            const originalLabel = (this._copyBtn === btn && this._copyOriginalLabel)
+                ? this._copyOriginalLabel
+                : (btn.textContent || '');
+            this._copyOriginalLabel = originalLabel;
             btn.textContent = `✓ ${btn.dataset.copiedLabel || 'Copied!'}`;
             this._copyBtn = btn;
             this._copyTimer = window.setTimeout(() => {
-                btn.textContent = btn.dataset.originalLabel || '';
-                this._copyBtn = null;
+                if (btn.isConnected && (btn.textContent || '').startsWith('✓') && originalLabel) {
+                    btn.textContent = originalLabel;
+                }
+                if (this._copyBtn === btn) {
+                    this._copyBtn = null;
+                    this._copyOriginalLabel = '';
+                }
                 this._copyTimer = null;
             }, 1600);
         } catch (_) {

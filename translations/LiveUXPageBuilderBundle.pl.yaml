@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'Odbiorcy / Rola'
     utm_targeting: 'Warunek UTM / Zapytania'
     form:
-        routes_hint: 'Zaimportuj @LiveUXPageBuilderBundle/config/routes_public.php, aby włączyć wysyłanie.'
+        routes_hint: 'Zaimportuj @PageBuilderBundle/config/routes_public.php, aby włączyć wysyłanie.'
         submit_error: 'Nie udało się wysłać formularza. Spróbuj ponownie.'
     ab:
         empty_variant: 'Dodaj bloki dla tego wariantu'
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: 'URL lub ścieżka obrazu okładki:'
     logo_cloud:
         partner_link: 'Logo partnera'
+    canvas: 'Obszar strony'
+    hero:
+        prev_slide: 'Poprzedni slajd'
+        next_slide: 'Następny slajd'
+    announcement:
+        dismiss: 'Zamknij ogłoszenie'

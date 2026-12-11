@@ -15,6 +15,8 @@ use Throwable;
 
 final class PageBuilderDataCollector extends AbstractDataCollector
 {
+    private const int MAX_RENDER_METRICS = 200;
+
     public function __construct(
         private readonly BlockRegistry $blockRegistry,
         private readonly HierarchyProviderRegistry $hierarchyRegistry,
@@ -24,7 +26,7 @@ final class PageBuilderDataCollector extends AbstractDataCollector
 
     public function collect(Request $request, Response $response, ?Throwable $exception = null): void
     {
-        $metrics = $this->pageRenderer?->getRenderMetrics() ?? [];
+        $metrics = $this->pageRenderer?->getRenderMetrics($request) ?? [];
         $totalMs = 0.0;
         $cacheHits = 0;
         $pages = [];
@@ -43,7 +45,7 @@ final class PageBuilderDataCollector extends AbstractDataCollector
             'blocks_count' => count($allBlocks),
             'blocks' => $metrics !== [] ? array_map(static fn ($m): array => $m->toArray(), $allBlocks) : [],
             'hierarchy_providers' => $this->hierarchyRegistry->allMetadata(),
-            'render_metrics' => $metrics,
+            'render_metrics' => array_slice($metrics, 0, self::MAX_RENDER_METRICS),
             'rendered_count' => count($metrics),
             'rendered_pages' => array_keys($pages),
             'total_render_ms' => round($totalMs, 2),

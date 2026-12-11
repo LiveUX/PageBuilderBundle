@@ -7,18 +7,24 @@ namespace LiveUX\PageBuilderBundle\Bridge\MenuBuilder;
 use LiveUX\MenuBuilderBundle\Contract\MenuStorageInterface;
 use LiveUX\MenuBuilderBundle\Model\MenuDefinition;
 use LiveUX\PageBuilderBundle\Contract\PageAuditRuleInterface;
+use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Model\AuditIssue;
 use LiveUX\PageBuilderBundle\Model\BlockInstance;
 use LiveUX\PageBuilderBundle\Model\PageKey;
+use LiveUX\PageBuilderBundle\Registry\BlockRegistry;
 use LiveUX\PageBuilderBundle\Service\UiTranslator;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Audits core.navigation blocks for unselected, disallowed, missing, or empty MenuBuilder menus.
  */
-final class MissingMenuAuditRule implements PageAuditRuleInterface
+final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterface
 {
     /** @var list<string> */
     private readonly array $allowedMenus;
+
+    /** @var array<string, ?MenuDefinition> */
+    private array $menuCache = [];
 
     /**
      * @param list<string> $allowedMenus
@@ -27,6 +33,7 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface
         private readonly MenuStorageInterface $menuStorage,
         array $allowedMenus = [],
         private readonly ?UiTranslator $ui = null,
+        private readonly ?BlockRegistry $blockRegistry = null,
     ) {
         $this->allowedMenus = array_values(array_unique(array_filter(
             array_map(static fn (mixed $code): string => is_string($code) ? trim($code) : '', $allowedMenus),
@@ -34,42 +41,65 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface
         )));
     }
 
+    public function reset(): void
+    {
+        $this->menuCache = [];
+    }
+
     public function audit(PageKey $pageKey, array $blocks): array
     {
         $issues = [];
         $locale = $pageKey->locale !== 'default' ? $pageKey->locale : null;
-        /** @var array<string, ?MenuDefinition> $memo */
-        $memo = [];
-        $this->inspectBlocks($locale, $blocks, $issues, $memo);
+        $this->inspectBlocks($locale, $blocks, $issues);
 
         return $issues;
     }
 
     /**
-     * @param list<BlockInstance>              $blocks
-     * @param list<AuditIssue>                 $issues
-     * @param array<string, ?MenuDefinition>   $memo
+     * @param list<BlockInstance> $blocks
+     * @param list<AuditIssue>    $issues
      */
-    private function inspectBlocks(?string $locale, array $blocks, array &$issues, array &$memo): void
+    private function inspectBlocks(?string $locale, array $blocks, array &$issues, int $depth = 0): void
     {
+        if ($depth > 6) {
+            return;
+        }
+
         foreach ($blocks as $block) {
+            if (!$block->active) {
+                continue;
+            }
             if ($block->type === MenuBlock::BLOCK_TYPE) {
-                $issue = $this->auditMenuBlock($locale, $block, $memo);
+                $issue = $this->auditMenuBlock($locale, $block);
                 if ($issue !== null) {
                     $issues[] = $issue;
                 }
             }
 
-            foreach ($block->slots as $children) {
-                $this->inspectBlocks($locale, $children, $issues, $memo);
+            $definedSlots = $this->resolveDefinedSlots($block);
+            foreach ($block->slots as $slotName => $children) {
+                if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
+                    continue;
+                }
+                $this->inspectBlocks($locale, $children, $issues, $depth + 1);
             }
         }
     }
 
     /**
-     * @param array<string, ?MenuDefinition> $memo
+     * @return list<string>|null
      */
-    private function auditMenuBlock(?string $locale, BlockInstance $block, array &$memo): ?AuditIssue
+    private function resolveDefinedSlots(BlockInstance $block): ?array
+    {
+        if ($this->blockRegistry === null || !$this->blockRegistry->has($block->type)) {
+            return null;
+        }
+        $handler = $this->blockRegistry->get($block->type);
+
+        return $handler instanceof SlotContainerInterface ? array_keys($handler->getSlotDefinitions($block)) : null;
+    }
+
+    private function auditMenuBlock(?string $locale, BlockInstance $block): ?AuditIssue
     {
         $menuCode = is_string($block->data['menuCode'] ?? null) ? trim($block->data['menuCode']) : '';
         if ($menuCode === '') {
@@ -95,7 +125,7 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface
             );
         }
 
-        $menu = $this->resolveMenu($menuCode, $locale, $memo);
+        $menu = $this->resolveMenu($menuCode, $locale);
         if ($menu === null) {
             return new AuditIssue(
                 severity: AuditIssue::SEVERITY_ERROR,
@@ -127,21 +157,23 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface
         return null;
     }
 
-    /**
-     * @param array<string, ?MenuDefinition> $memo
-     */
-    private function resolveMenu(string $menuCode, ?string $locale, array &$memo): ?MenuDefinition
+    private function resolveMenu(string $menuCode, ?string $locale): ?MenuDefinition
     {
-        if (array_key_exists($menuCode, $memo)) {
-            return $memo[$menuCode];
+        $cacheKey = $menuCode . "\0" . ($locale ?? '');
+        if (array_key_exists($cacheKey, $this->menuCache)) {
+            return $this->menuCache[$cacheKey];
         }
 
-        $found = $this->menuStorage->find($menuCode, $locale);
-        if ($found === null && $locale !== null) {
-            $found = $this->menuStorage->find($menuCode, null);
+        try {
+            $found = $this->menuStorage->find($menuCode, $locale);
+            if ($found === null && $locale !== null) {
+                $found = $this->menuStorage->find($menuCode, null);
+            }
+        } catch (\Throwable) {
+            return null;
         }
 
-        return $memo[$menuCode] = $found;
+        return $this->menuCache[$cacheKey] = $found;
     }
 
     /**

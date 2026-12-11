@@ -100,7 +100,7 @@
                     </a>
                 </div>
             </div>
-            <input id="pb-preview-url-{{ page }}" type="text" class="pb-input" value="{{ previewUrl }}" readonly aria-label="{{ pb_trans('page_builder.preview_ready', 'Shareable Preview URL') }}" />
+            <input id="pb-preview-url-{{ page }}" type="text" class="pb-input" value="{{ previewUrl }}" readonly aria-label="{{ pb_trans('page_builder.preview_link_ready', 'Shareable Preview URL') }}" />
         </section>
     {% endif %}
 
@@ -355,7 +355,7 @@
 
     <div class="pb-editor-layout">
         {% if showOutline %}
-            <aside class="pb-outline-panel">
+            <aside class="pb-outline-panel" aria-label="{{ pb_trans('page_builder.layer_tree', 'Layer Tree') }}">
                 <div class="pb-panel-title">{{ pb_trans('page_builder.layer_tree', 'Layer Tree') }}</div>
                 <div class="pb-outline-list">
                     {% for block in instances %}
@@ -446,7 +446,7 @@
             </aside>
         {% endif %}
 
-        <main class="pb-canvas-stage pb-vp-{{ viewport }}" data-liveux--page-builder--canvas-target="canvas">
+        <div class="pb-canvas-stage pb-vp-{{ viewport }}" role="region" aria-label="{{ pb_trans('page_builder.canvas', 'Page Canvas') }}">
             {% if instances is empty %}
                 <div class="pb-empty">
                     <strong>{{ pb_trans('page_builder.add_block', 'Add Block') }}</strong>
@@ -496,10 +496,10 @@
                     </div>
                 {% endfor %}
             {% endif %}
-        </main>
+        </div>
 
         {% if selectedSchema %}
-            <aside class="pb-drawer-panel" id="pb-drawer-{{ selectedSchema.block.id }}-r{{ stateRevision }}">
+            <aside class="pb-drawer-panel" id="pb-drawer-{{ selectedSchema.block.id }}-r{{ stateRevision }}" aria-label="{{ selectedSchema.label }} — {{ pb_trans('page_builder.settings', 'Settings') }}">
                 {% if selectedSchema.parentId %}
                     <button
                         type="button"
@@ -544,7 +544,7 @@
                             {% set mediaPreviewUrl = mediaVal is not empty ? pb_image_url(mediaVal) : null %}
                             {% if mediaPreviewUrl %}
                                 <div class="pb-media-preview">
-                                    <img src="{{ mediaPreviewUrl }}" alt="{{ field.label }}" loading="lazy" />
+                                    <img src="{{ mediaPreviewUrl }}" alt="{{ field.label }}" loading="lazy" decoding="async" />
                                 </div>
                             {% endif %}
                         </div>
@@ -560,14 +560,14 @@
                                 :value="this.pickerValue(val)"
                             />
                         </div>
-                    {% elseif field.type in ['text', 'link', 'color_token', 'entity_picker'] %}
+                    {% elseif field.type in ['text', 'link', 'entity_picker'] or (field.type == 'color_token' and field.options.choices|default({}) is empty) %}
                         <div class="pb-field">
                             <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <input
                                 id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
                                 type="text"
                                 class="pb-input"
-                                value="{{ val is iterable ? (field.type == 'entity_picker' ? val|join(', ') : '') : val }}"
+                                value="{{ field.type == 'entity_picker' ? this.pickerValue(val)|replace({',': ', '}) : (val is iterable ? '' : val) }}"
                                 data-block-id="{{ selectedSchema.block.id }}"
                                 data-field-name="{{ field.name }}"
                                 data-field-type="{{ field.type }}"
@@ -628,7 +628,7 @@
                                 data-action="change->liveux--page-builder--canvas#onFieldChange"
                             >{{ val is iterable ? '' : val }}</textarea>
                         </div>
-                    {% elseif field.type == 'select' %}
+                    {% elseif field.type == 'select' or field.type == 'color_token' %}
                         <div class="pb-field">
                             <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <select
@@ -636,7 +636,7 @@
                                 class="pb-input"
                                 data-block-id="{{ selectedSchema.block.id }}"
                                 data-field-name="{{ field.name }}"
-                                data-field-type="select"
+                                data-field-type="{{ field.type }}"
                                 data-action="change->liveux--page-builder--canvas#onFieldChange"
                             >
                                 {% for choiceLabel, choiceVal in field.options.choices|default({}) %}
@@ -700,7 +700,7 @@
                                                             data-action="change->liveux--page-builder--canvas#onRepeaterFieldChange"
                                                         >{{ subVal is iterable ? '' : subVal }}</textarea>
                                                     </div>
-                                                {% elseif sub.type == 'select' %}
+                                                {% elseif sub.type == 'select' or (sub.type == 'color_token' and sub.options.choices|default({}) is not empty) %}
                                                     <div class="pb-field">
                                                         <label for="{{ repInputId }}">{{ sub.label }}</label>
                                                         <select
@@ -710,7 +710,7 @@
                                                             data-field-name="{{ field.name }}"
                                                             data-item-index="{{ itemIdx }}"
                                                             data-sub-field="{{ sub.name }}"
-                                                            data-field-type="select"
+                                                            data-field-type="{{ sub.type }}"
                                                             data-action="change->liveux--page-builder--canvas#onRepeaterFieldChange"
                                                         >
                                                             {% for choiceLabel, choiceVal in sub.options.choices|default({}) %}
@@ -757,7 +757,7 @@
                                                         {% set subMediaPreviewUrl = subMedia is not empty ? pb_image_url(subMedia) : null %}
                                                         {% if subMediaPreviewUrl %}
                                                             <div class="pb-media-preview">
-                                                                <img src="{{ subMediaPreviewUrl }}" alt="{{ sub.label }}" loading="lazy" />
+                                                                <img src="{{ subMediaPreviewUrl }}" alt="{{ sub.label }}" loading="lazy" decoding="async" />
                                                             </div>
                                                         {% endif %}
                                                     </div>
@@ -768,7 +768,7 @@
                                                             id="{{ repInputId }}"
                                                             type="{{ sub.type == 'number' ? 'number' : 'text' }}"
                                                             class="pb-input"
-                                                            value="{{ subVal is iterable ? (sub.type == 'entity_picker' ? subVal|join(', ') : '') : subVal }}"
+                                                            value="{{ sub.type == 'entity_picker' ? this.pickerValue(subVal)|replace({',': ', '}) : (subVal is iterable ? '' : subVal) }}"
                                                             {% if sub.type == 'number' and sub.options.min is defined and sub.options.min is not null %}min="{{ sub.options.min }}"{% endif %}
                                                             {% if sub.type == 'number' and sub.options.max is defined and sub.options.max is not null %}max="{{ sub.options.max }}"{% endif %}
                                                             data-block-id="{{ selectedSchema.block.id }}"
@@ -950,12 +950,19 @@
 
     {% if editingMenuCode and this.menuBuilderAvailable %}
         {% set modalExternalUrl = this.menuEditorUrl(editingMenuCode) %}
-        <link rel="stylesheet" href="{{ asset('@liveux/menu-builder-bundle/styles/menu_builder.css') }}">
+        {% if pb_asset_mode() == 'asset_mapper' %}
+            {% set pbMenuCssUrl = pb_asset_url('@liveux/menu-builder-bundle/styles/menu_builder.css') %}
+            {% if pbMenuCssUrl is not empty %}
+                <link rel="stylesheet" href="{{ pbMenuCssUrl }}">
+            {% endif %}
+        {% endif %}
         <div
             class="pb-menu-modal-backdrop"
             role="dialog"
             aria-modal="true"
+            tabindex="-1"
             aria-label="{{ pb_trans('page_builder.nav.modal_title', 'Menu Editor') }}"
+            data-liveux--page-builder--canvas-target="menuModal"
             data-action="liveux--menu-builder:saved->liveux--page-builder--canvas#onMenuBuilderSaved"
         >
             <div class="pb-menu-modal">

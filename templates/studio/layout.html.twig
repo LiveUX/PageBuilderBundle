@@ -1,23 +1,46 @@
 {% set pbLocale = app.request.locale|default('en') %}
 {% set pbDir = (pbLocale starts with 'ar' or pbLocale starts with 'he' or pbLocale starts with 'fa' or pbLocale starts with 'ur') ? 'rtl' : 'ltr' %}
+{% set pbAssetMode = pb_asset_mode() %}
 <!DOCTYPE html>
 <html lang="{{ pbLocale }}" dir="{{ pbDir }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="image/png" href="{{ asset('@liveux/page-builder-bundle/images/liveux-icon.png') }}">
+    {% if pbAssetMode == 'asset_mapper' %}
+        {% set pbIconUrl = pb_asset_url('@liveux/page-builder-bundle/images/liveux-icon.png') %}
+        {% if pbIconUrl is not empty %}
+            <link rel="icon" type="image/png" href="{{ pbIconUrl }}">
+        {% endif %}
+    {% endif %}
     <title>{% block title %}LiveUX PageBuilder Studio{% endblock %}</title>
-    <link rel="stylesheet" href="{{ asset('@liveux/page-builder-bundle/styles/page-builder.css') }}">
-    {% block stylesheets %}{% endblock %}
+    {% if pbAssetMode == 'asset_mapper' %}
+        {% set pbFrontendCssUrl = pb_asset_url('@liveux/page-builder-bundle/styles/page-builder-frontend.css') %}
+        {% set pbStudioCssUrl = pb_asset_url('@liveux/page-builder-bundle/styles/page-builder.css') %}
+        {% if pbFrontendCssUrl is not empty %}<link rel="stylesheet" href="{{ pbFrontendCssUrl }}">{% endif %}
+        {% if pbStudioCssUrl is not empty %}<link rel="stylesheet" href="{{ pbStudioCssUrl }}">{% endif %}
+    {% endif %}
+    {% block stylesheets %}
+        {% if pbAssetMode == 'webpack_encore' %}
+            {{ pb_studio_entry_stylesheets('app') }}
+        {% endif %}
+    {% endblock %}
     {% block javascripts %}
-        <script defer src="{{ asset('@liveux/page-builder-bundle/frontend/page-builder-frontend.js') }}"></script>
-        {% block importmap %}{{ importmap('app') }}{% endblock %}
+        {% if pbAssetMode == 'asset_mapper' %}
+            {% set pbFrontendJsUrl = pb_asset_url('@liveux/page-builder-bundle/frontend/page-builder-frontend.js') %}
+            {% if pbFrontendJsUrl is not empty %}<script defer src="{{ pbFrontendJsUrl }}"></script>{% endif %}
+        {% endif %}
+        {% block importmap %}{{ pb_studio_entry_javascripts('app') }}{% endblock %}
     {% endblock %}
 </head>
-<body class="pb-studio-body">
+<body class="pb-root pb-studio-body">
     <header class="pb-studio-nav">
         <a href="{{ path('liveux_page_builder_studio_index') }}" class="pb-studio-brand">
-            <img src="{{ asset('@liveux/page-builder-bundle/images/liveux-wordmark.jpg') }}" alt="LiveUX" class="pb-studio-logo" width="83" height="32">
+            {% set pbWordmarkUrl = pbAssetMode == 'asset_mapper' ? pb_asset_url('@liveux/page-builder-bundle/images/liveux-wordmark.jpg') : '' %}
+            {% if pbWordmarkUrl is not empty %}
+                <img src="{{ pbWordmarkUrl }}" alt="LiveUX" class="pb-studio-logo" width="83" height="32">
+            {% else %}
+                <span class="pb-studio-brand-mark">LiveUX</span>
+            {% endif %}
             <span>PageBuilder</span>
             <span class="pb-pill">Studio</span>
         </a>

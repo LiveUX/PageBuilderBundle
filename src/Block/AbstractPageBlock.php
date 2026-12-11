@@ -9,6 +9,9 @@ use LiveUX\PageBuilderBundle\Model\BlockContext;
 
 abstract class AbstractPageBlock implements BlockInterface
 {
+    /** @var array<class-string, bool> */
+    private static array $overridesDefaultData = [];
+
     public function getDefaultData(): array
     {
         return $this->getSchema()->getDefaults();
@@ -16,7 +19,16 @@ abstract class AbstractPageBlock implements BlockInterface
 
     public function resolve(BlockContext $context): array
     {
-        return $this->getSchema()->sanitizeData(array_merge($this->getDefaultData(), $context->block->data));
+        $schema = $this->getSchema();
+        $class = static::class;
+        $hasCustomDefaults = self::$overridesDefaultData[$class]
+            ??= (new \ReflectionMethod($this, 'getDefaultData'))->getDeclaringClass()->getName() !== self::class;
+
+        $input = $hasCustomDefaults
+            ? array_merge($this->getDefaultData(), $context->block->data)
+            : $context->block->data;
+
+        return $schema->sanitizeData($input);
     }
 
     public function shouldRender(BlockContext $context, array $resolvedData): bool

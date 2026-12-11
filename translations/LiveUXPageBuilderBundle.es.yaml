@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'Audiencia / Rol'
     utm_targeting: 'Condición UTM / Consulta'
     form:
-        routes_hint: 'Monta @LiveUXPageBuilderBundle/config/routes_public.php para habilitar envíos.'
+        routes_hint: 'Monta @PageBuilderBundle/config/routes_public.php para habilitar envíos.'
         submit_error: 'No se pudo enviar el formulario. Inténtalo de nuevo.'
     ab:
         empty_variant: 'Añade bloques para esta variante'
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: 'URL o ruta de la imagen de portada:'
     logo_cloud:
         partner_link: 'Logotipo de socio'
+    canvas: 'Lienzo de página'
+    hero:
+        prev_slide: 'Diapositiva anterior'
+        next_slide: 'Diapositiva siguiente'
+    announcement:
+        dismiss: 'Descartar anuncio'

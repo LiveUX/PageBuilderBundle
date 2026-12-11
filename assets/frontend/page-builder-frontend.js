@@ -1,11 +1,11 @@
 /* LiveUX PageBuilder Bundle — CSP-Safe Zero-Dependency Frontend Runtime */
 (() => {
-    if (window.__liveuxPageBuilderFrontendBound) {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || window.__liveuxPageBuilderFrontendBound) {
         return;
     }
     window.__liveuxPageBuilderFrontendBound = true;
 
-    const stepHero = (hero, dir) => {
+    const stepHero = (hero, dir, announce = false) => {
         const slides = hero.querySelectorAll('.pb-core-hero-slide');
         if (slides.length < 2) {
             return;
@@ -18,6 +18,7 @@
         });
         const counter = hero.querySelector('[data-pb-hero-counter]');
         if (counter) {
+            counter.setAttribute('aria-live', announce ? 'polite' : 'off');
             counter.textContent = `${next + 1} / ${slides.length}`;
         }
     };
@@ -28,15 +29,19 @@
             return;
         }
         const targetKey = tabBtn.dataset.pbTabBtn;
-        container.querySelectorAll('[data-pb-tab-btn]').forEach((btn) => {
-            const active = btn.dataset.pbTabBtn === targetKey;
-            btn.setAttribute('aria-selected', active ? 'true' : 'false');
-            btn.setAttribute('tabindex', active ? '0' : '-1');
-            btn.dataset.pbTabActive = active ? '1' : '0';
-        });
-        container.querySelectorAll('[data-pb-tab-panel]').forEach((panel) => {
-            panel.hidden = panel.dataset.pbTabPanel !== targetKey;
-        });
+        Array.from(container.querySelectorAll('[data-pb-tab-btn]'))
+            .filter((btn) => btn.closest('[data-pb-tabs]') === container)
+            .forEach((btn) => {
+                const active = btn.dataset.pbTabBtn === targetKey;
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+                btn.setAttribute('tabindex', active ? '0' : '-1');
+                btn.dataset.pbTabActive = active ? '1' : '0';
+            });
+        Array.from(container.querySelectorAll('[data-pb-tab-panel]'))
+            .filter((panel) => panel.closest('[data-pb-tabs]') === container)
+            .forEach((panel) => {
+                panel.hidden = panel.dataset.pbTabPanel !== targetKey;
+            });
         if (moveFocus) {
             tabBtn.focus();
         }
@@ -54,7 +59,8 @@
         if (!container) {
             return;
         }
-        const tabs = Array.from(container.querySelectorAll('[data-pb-tab-btn][role="tab"]'));
+        const tabs = Array.from(container.querySelectorAll('[data-pb-tab-btn][role="tab"]'))
+            .filter((btn) => btn.closest('[data-pb-tabs]') === container);
         const idx = tabs.indexOf(tabBtn);
         if (idx === -1 || tabs.length < 2) {
             return;
@@ -101,7 +107,7 @@
         if (navBtn) {
             const hero = navBtn.closest('.pb-core-hero');
             if (hero) {
-                stepHero(hero, navBtn.dataset.pbHeroNav === 'prev' ? -1 : 1);
+                stepHero(hero, navBtn.dataset.pbHeroNav === 'prev' ? -1 : 1, true);
             }
             return;
         }
@@ -185,18 +191,31 @@
     };
 
     document.addEventListener('submit', async (event) => {
+        if (event.defaultPrevented) {
+            return;
+        }
         const form = event.target instanceof HTMLFormElement ? event.target : null;
         if (!form || form.dataset.pbForm !== '1' || form.closest('.pb-editor-root')) {
             return;
         }
         const action = form.getAttribute('action') || '';
-        if (!action || action === '#') {
+        event.preventDefault();
+        if (form.dataset.pbSubmitting === '1') {
             return;
         }
-        event.preventDefault();
-
-        const submitBtn = form.querySelector('button[type="submit"]');
         const statusEl = form.querySelector('[data-pb-form-status]');
+        if (!action || action === '#') {
+            if (statusEl) {
+                statusEl.textContent = form.dataset.pbErrorFallback || 'Could not submit the form.';
+                statusEl.classList.remove('pb-form-ok');
+                statusEl.classList.add('pb-form-err');
+                statusEl.hidden = false;
+            }
+            return;
+        }
+
+        form.dataset.pbSubmitting = '1';
+        const submitBtn = form.querySelector('button[type="submit"]');
         if (submitBtn) {
             submitBtn.disabled = true;
         }
@@ -223,13 +242,19 @@
             }
         }
 
+        const abortController = typeof AbortController === 'function' ? new AbortController() : null;
+        const timeoutId = abortController ? window.setTimeout(() => abortController.abort(), 30000) : null;
+
+        let submittedOk = false;
         try {
             const response = await fetch(submitUrl, {
                 method: 'POST',
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 body: new FormData(form),
+                signal: abortController ? abortController.signal : undefined,
             });
-            const data = await response.json().catch(() => ({}));
+            const raw = await response.json().catch(() => null);
+            const data = raw && typeof raw === 'object' ? raw : {};
             const ok = response.ok && data.ok === true;
             const errList = data.errors && typeof data.errors === 'object' ? Object.values(data.errors) : [];
             const message = errList.length > 0
@@ -238,25 +263,33 @@
 
             if (statusEl) {
                 statusEl.textContent = message;
+                statusEl.classList.remove(ok ? 'pb-form-err' : 'pb-form-ok');
                 statusEl.classList.add(ok ? 'pb-form-ok' : 'pb-form-err');
                 statusEl.hidden = false;
             }
-            if (ok) {
-                form.reset();
-                window.dispatchEvent(new CustomEvent('liveux:pb:form-submitted', {
-                    detail: { formName: form.dataset.pbFormName || '' },
-                }));
-            }
+            submittedOk = ok;
         } catch (_) {
             if (statusEl) {
                 statusEl.textContent = form.dataset.pbErrorFallback || 'Could not submit the form.';
+                statusEl.classList.remove('pb-form-ok');
                 statusEl.classList.add('pb-form-err');
                 statusEl.hidden = false;
             }
         } finally {
+            if (timeoutId !== null) {
+                window.clearTimeout(timeoutId);
+            }
+            delete form.dataset.pbSubmitting;
             if (submitBtn) {
                 submitBtn.disabled = false;
             }
+        }
+
+        if (submittedOk) {
+            HTMLFormElement.prototype.reset.call(form);
+            window.dispatchEvent(new CustomEvent('liveux:pb:form-submitted', {
+                detail: { formName: form.dataset.pbFormName || '' },
+            }));
         }
     });
 
@@ -278,6 +311,8 @@
         iframe.allowFullscreen = true;
         iframe.referrerPolicy = 'strict-origin-when-cross-origin';
         iframe.tabIndex = -1;
+        iframe.dataset.pbVideoIframe = '1';
+        iframe.__pbFacade = facade;
         facade.replaceWith(iframe);
         iframe.focus();
     };
@@ -297,7 +332,9 @@
             return;
         }
         const now = Date.now();
+        let hasActiveTimer = false;
         items.forEach((el) => {
+            const inEditor = el.closest('.pb-editor-root') !== null;
             const end = Date.parse(el.dataset.pbCountdownEnd || '');
             if (Number.isNaN(end)) {
                 return;
@@ -306,11 +343,13 @@
             const units = el.querySelector('.pb-core-countdown-units');
             const msg = el.querySelector('[data-pb-cd-expired]');
             if (diff === 0) {
+                if (inEditor) {
+                    hasActiveTimer = true;
+                }
                 if (el.dataset.pbCountdownDone === '1') {
                     return;
                 }
                 el.dataset.pbCountdownDone = '1';
-                const inEditor = el.closest('.pb-editor-root') !== null;
                 if (el.dataset.pbCountdownHide === '1' && !inEditor) {
                     el.hidden = true;
                     return;
@@ -323,6 +362,7 @@
                 }
                 return;
             }
+            hasActiveTimer = true;
             if (el.dataset.pbCountdownDone === '1') {
                 delete el.dataset.pbCountdownDone;
                 el.hidden = false;
@@ -342,6 +382,10 @@
                 }
             });
         });
+        if (!hasActiveTimer && window.__liveuxPbCountdownTimer) {
+            window.clearInterval(window.__liveuxPbCountdownTimer);
+            window.__liveuxPbCountdownTimer = null;
+        }
     };
 
     const initAnnouncements = () => {
@@ -374,46 +418,60 @@
     };
 
     const initAutoplay = () => {
-        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            return;
-        }
-        document.querySelectorAll('.pb-core-hero[data-pb-hero-autoplay="1"]').forEach((hero) => {
-            if (hero.dataset.pbAutoplayInit === '1') {
-                return;
-            }
+        const reducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        document.querySelectorAll('.pb-core-hero').forEach((hero) => {
             const slides = hero.querySelectorAll('.pb-core-hero-slide');
-            if (slides.length < 2) {
-                return;
-            }
-            hero.dataset.pbAutoplayInit = '1';
+            const wantsAutoplay = !reducedMotion && hero.dataset.pbHeroAutoplay === '1' && slides.length >= 2;
             const rawMs = Number.parseInt(hero.dataset.pbHeroInterval || '5000', 10);
             const intervalMs = Number.isFinite(rawMs) ? Math.min(15000, Math.max(2000, rawMs)) : 5000;
-            let paused = false;
-            const onPause = () => { paused = true; };
-            const onResume = () => { paused = false; };
-            hero.addEventListener('mouseenter', onPause);
-            hero.addEventListener('mouseleave', onResume);
-            hero.addEventListener('focusin', onPause);
-            hero.addEventListener('focusout', onResume);
+
+            if (!wantsAutoplay) {
+                if (typeof hero.__pbCleanup === 'function') {
+                    hero.__pbCleanup();
+                }
+                return;
+            }
+            if (typeof hero.__pbCleanup === 'function') {
+                if (hero.__pbIntervalMs === intervalMs) {
+                    return;
+                }
+                hero.__pbCleanup();
+            }
+
+            let hovered = false;
+            let focused = false;
+            const onMouseEnter = () => { hovered = true; };
+            const onMouseLeave = () => { hovered = false; };
+            const onFocusIn = () => { focused = true; };
+            const onFocusOut = (event) => {
+                if (!(event.relatedTarget instanceof Node) || !hero.contains(event.relatedTarget)) {
+                    focused = false;
+                }
+            };
+            hero.addEventListener('mouseenter', onMouseEnter);
+            hero.addEventListener('mouseleave', onMouseLeave);
+            hero.addEventListener('focusin', onFocusIn);
+            hero.addEventListener('focusout', onFocusOut);
             const timer = window.setInterval(() => {
-                if (!hero.isConnected) {
+                if (!hero.isConnected || hero.dataset.pbHeroAutoplay !== '1' || hero.querySelectorAll('.pb-core-hero-slide').length < 2) {
                     if (typeof hero.__pbCleanup === 'function') {
                         hero.__pbCleanup();
                     }
                     return;
                 }
-                if (!paused && document.visibilityState === 'visible') {
-                    stepHero(hero, 1);
+                if (!hovered && !focused && document.visibilityState === 'visible') {
+                    stepHero(hero, 1, false);
                 }
             }, intervalMs);
+            hero.__pbIntervalMs = intervalMs;
             hero.__pbCleanup = () => {
                 window.clearInterval(timer);
-                hero.removeEventListener('mouseenter', onPause);
-                hero.removeEventListener('mouseleave', onResume);
-                hero.removeEventListener('focusin', onPause);
-                hero.removeEventListener('focusout', onResume);
-                delete hero.dataset.pbAutoplayInit;
+                hero.removeEventListener('mouseenter', onMouseEnter);
+                hero.removeEventListener('mouseleave', onMouseLeave);
+                hero.removeEventListener('focusin', onFocusIn);
+                hero.removeEventListener('focusout', onFocusOut);
                 delete hero.__pbCleanup;
+                delete hero.__pbIntervalMs;
             };
         });
     };
@@ -430,18 +488,36 @@
         initAll();
     }
     document.addEventListener('turbo:load', initAll);
-    document.addEventListener('live:render', initAll);
+    document.addEventListener('turbo:frame-load', initAll);
+    document.addEventListener('live:connect', (event) => {
+        const component = event.detail?.component;
+        if (component && typeof component.on === 'function' && !component.__pbFrontendHooked) {
+            component.__pbFrontendHooked = true;
+            component.on('render:finished', initAll);
+        }
+        initAll();
+    });
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && document.querySelector('[data-pb-countdown-end]')) {
             tickCountdowns();
         }
     });
     document.addEventListener('turbo:before-cache', () => {
-        document.querySelectorAll('.pb-core-hero[data-pb-autoplay-init="1"]').forEach((hero) => {
+        document.querySelectorAll('.pb-core-hero').forEach((hero) => {
             if (typeof hero.__pbCleanup === 'function') {
                 hero.__pbCleanup();
-            } else {
-                delete hero.dataset.pbAutoplayInit;
+            }
+        });
+        document.querySelectorAll('iframe[data-pb-video-iframe="1"]').forEach((iframe) => {
+            if (iframe.__pbFacade instanceof Element) {
+                iframe.replaceWith(iframe.__pbFacade);
+            }
+        });
+        document.querySelectorAll('form[data-pb-form="1"][data-pb-submitting="1"]').forEach((form) => {
+            delete form.dataset.pbSubmitting;
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = false;
             }
         });
         if (window.__liveuxPbCountdownTimer) {

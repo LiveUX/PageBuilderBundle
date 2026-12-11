@@ -26,15 +26,24 @@ final class PublishScheduledCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        $published = $this->pageManager->publishDueSchedules();
+        $failures = [];
+        $published = $this->pageManager->publishDueSchedules(failures: $failures);
+
+        if ($published !== []) {
+            $io->success(sprintf('Published %d scheduled page(s): %s', count($published), implode(', ', array_map(static fn ($k): string => $k->toString(), $published))));
+        }
+
+        if ($failures !== []) {
+            foreach ($failures as $pageKey => $message) {
+                $io->error(sprintf('Failed to publish scheduled page "%s": %s', $pageKey, $message));
+            }
+
+            return Command::FAILURE;
+        }
 
         if ($published === []) {
             $io->writeln('No scheduled pages are due.');
-
-            return Command::SUCCESS;
         }
-
-        $io->success(sprintf('Published %d scheduled page(s): %s', count($published), implode(', ', array_map(static fn ($k): string => $k->toString(), $published))));
 
         return Command::SUCCESS;
     }

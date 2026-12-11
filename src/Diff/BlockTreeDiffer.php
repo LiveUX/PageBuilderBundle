@@ -30,22 +30,23 @@ final class BlockTreeDiffer
         $entries = [];
 
         foreach ($after as $id => $item) {
+            $blockId = $item['block']->id;
             if (!isset($before[$id])) {
-                $entries[] = ['status' => self::ADDED, 'id' => $id, 'type' => $item['block']->type, 'fields' => []];
+                $entries[] = ['status' => self::ADDED, 'id' => $blockId, 'type' => $item['block']->type, 'fields' => []];
                 continue;
             }
 
             $changedFields = $this->changedFields($before[$id]['block'], $item['block']);
             if ($changedFields !== []) {
-                $entries[] = ['status' => self::CHANGED, 'id' => $id, 'type' => $item['block']->type, 'fields' => $changedFields];
+                $entries[] = ['status' => self::CHANGED, 'id' => $blockId, 'type' => $item['block']->type, 'fields' => $changedFields];
             } elseif ($before[$id]['path'] !== $item['path']) {
-                $entries[] = ['status' => self::MOVED, 'id' => $id, 'type' => $item['block']->type, 'fields' => []];
+                $entries[] = ['status' => self::MOVED, 'id' => $blockId, 'type' => $item['block']->type, 'fields' => []];
             }
         }
 
         foreach ($before as $id => $item) {
             if (!isset($after[$id])) {
-                $entries[] = ['status' => self::REMOVED, 'id' => $id, 'type' => $item['block']->type, 'fields' => []];
+                $entries[] = ['status' => self::REMOVED, 'id' => $item['block']->id, 'type' => $item['block']->type, 'fields' => []];
             }
         }
 

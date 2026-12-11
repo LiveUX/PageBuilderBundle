@@ -45,7 +45,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 final class PageBuilderBundle extends AbstractBundle
 {
-    public const string VERSION = '0.1.1';
+    public const string VERSION = '0.1.2';
 
     protected string $extensionAlias = Configuration::ALIAS;
 
@@ -110,10 +110,10 @@ final class PageBuilderBundle extends AbstractBundle
         $trackLimiterId = is_string($config['rate_limiters']['track'] ?? null) ? trim($config['rate_limiters']['track']) : '';
         $publicCtrlDef = $container->services()->get(PublicInteractionController::class);
         if ($formLimiterId !== '') {
-            $publicCtrlDef->arg('$formLimiter', service($formLimiterId)->nullOnInvalid());
+            $publicCtrlDef->arg('$formLimiter', service($formLimiterId));
         }
         if ($trackLimiterId !== '') {
-            $publicCtrlDef->arg('$trackLimiter', service($trackLimiterId)->nullOnInvalid());
+            $publicCtrlDef->arg('$trackLimiter', service($trackLimiterId));
         }
 
         $builder->registerAttributeForAutoconfiguration(
@@ -144,8 +144,8 @@ final class PageBuilderBundle extends AbstractBundle
             ->addTag('liveux_page_builder.entity_picker');
 
         $this->configureStorage($config['storage'] ?? [], $container);
-        $this->registerOptionalFileManagerBridge($container);
-        $this->registerOptionalMenuBuilderBridge($config['menu_builder'] ?? [], $container);
+        $this->registerOptionalFileManagerBridge($container, $builder);
+        $this->registerOptionalMenuBuilderBridge($config['menu_builder'] ?? [], $container, $builder);
     }
 
     public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
@@ -195,9 +195,9 @@ final class PageBuilderBundle extends AbstractBundle
             ->alias(PageStorageInterface::class, DoctrineDbalStorage::class);
     }
 
-    private function registerOptionalFileManagerBridge(ContainerConfigurator $container): void
+    private function registerOptionalFileManagerBridge(ContainerConfigurator $container, ContainerBuilder $builder): void
     {
-        if (!interface_exists(AssetUsageCheckerInterface::class)) {
+        if (!$builder->hasExtension('liveux_file_manager') || !interface_exists(AssetUsageCheckerInterface::class)) {
             return;
         }
 
@@ -211,9 +211,9 @@ final class PageBuilderBundle extends AbstractBundle
     /**
      * @param array<string, mixed> $menuBuilderConfig
      */
-    private function registerOptionalMenuBuilderBridge(array $menuBuilderConfig, ContainerConfigurator $container): void
+    private function registerOptionalMenuBuilderBridge(array $menuBuilderConfig, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
-        if (!interface_exists(MenuSourceInterface::class) || !class_exists(MenuManager::class)) {
+        if (!$builder->hasExtension('liveux_menu_builder') || !interface_exists(MenuSourceInterface::class) || !class_exists(MenuManager::class)) {
             return;
         }
 
@@ -235,16 +235,22 @@ final class PageBuilderBundle extends AbstractBundle
 
         $services->set(MenuBlock::class)
             ->autowire()
+            ->autoconfigure()
             ->arg('$allowedMenus', $allowedMenus)
-            ->tag(PageBlockPass::TAG);
+            ->tag(PageBlockPass::TAG)
+            ->tag('kernel.reset', ['method' => 'reset']);
 
         $services->set(MissingMenuAuditRule::class)
             ->autowire()
+            ->autoconfigure()
             ->arg('$allowedMenus', $allowedMenus)
-            ->tag('liveux_page_builder.audit_rule', ['priority' => 5]);
+            ->tag('liveux_page_builder.audit_rule', ['priority' => 5])
+            ->tag('kernel.reset', ['method' => 'reset']);
 
         $services->set(MenuCacheInvalidationListener::class)
             ->autowire()
+            ->arg('$menuBlock', service(MenuBlock::class)->nullOnInvalid())
+            ->arg('$missingMenuAuditRule', service(MissingMenuAuditRule::class)->nullOnInvalid())
             ->tag('kernel.event_listener', ['event' => MenuSavedEvent::class]);
 
         $services->set(MenuBuilderStudioBridge::class)
@@ -259,7 +265,7 @@ final class PageBuilderBundle extends AbstractBundle
 
     private function prependAssetMapper(ContainerBuilder $builder): void
     {
-        if (!$builder->hasExtension('framework') || !interface_exists(AssetMapperInterface::class)) {
+        if (!$this->isAssetMapperAvailable($builder)) {
             return;
         }
 
@@ -277,12 +283,102 @@ final class PageBuilderBundle extends AbstractBundle
         }
 
         if ($paths !== []) {
-            $builder->prependExtensionConfig('framework', [
-                'asset_mapper' => [
+            if ($builder->hasExtension('asset_mapper')) {
+                $builder->prependExtensionConfig('asset_mapper', [
                     'paths' => $paths,
-                ],
-            ]);
+                ]);
+            } else {
+                $builder->prependExtensionConfig('framework', [
+                    'asset_mapper' => [
+                        'paths' => $paths,
+                    ],
+                ]);
+            }
         }
+    }
+
+    private function isAssetMapperAvailable(ContainerBuilder $builder): bool
+    {
+        if (!interface_exists(AssetMapperInterface::class)) {
+            return false;
+        }
+
+        $hasAssetMapperExt = $builder->hasExtension('asset_mapper');
+        $hasFrameworkExt = $builder->hasExtension('framework');
+        if (!$hasAssetMapperExt && !$hasFrameworkExt) {
+            return false;
+        }
+
+        if (!$hasAssetMapperExt && !$this->hasLegacyFrameworkAssetMapper($builder)) {
+            return false;
+        }
+
+        return $this->isAssetMapperEnabled($builder, $hasFrameworkExt, $hasAssetMapperExt);
+    }
+
+    private function hasLegacyFrameworkAssetMapper(ContainerBuilder $builder): bool
+    {
+        if (!$builder->hasParameter('kernel.bundles_metadata')) {
+            return false;
+        }
+        $bundlesMetadata = $builder->getParameter('kernel.bundles_metadata');
+        if (!is_array($bundlesMetadata) || !isset($bundlesMetadata['FrameworkBundle']['path'])) {
+            return false;
+        }
+
+        return is_string($bundlesMetadata['FrameworkBundle']['path'])
+            && is_file($bundlesMetadata['FrameworkBundle']['path'] . '/Resources/config/asset_mapper.php');
+    }
+
+    private function isAssetMapperEnabled(ContainerBuilder $builder, bool $hasFrameworkExt, bool $hasAssetMapperExt): bool
+    {
+        $frameworkEnabled = null;
+        if ($hasFrameworkExt) {
+            foreach ($builder->getExtensionConfig('framework') as $config) {
+                if (!is_array($config)) {
+                    continue;
+                }
+                foreach (['asset_mapper', 'asset-mapper'] as $key) {
+                    if (array_key_exists($key, $config)) {
+                        $frameworkEnabled = $this->extractEnabledFlag($config[$key], $frameworkEnabled);
+                    }
+                }
+            }
+        }
+
+        $assetMapperEnabled = null;
+        if ($hasAssetMapperExt) {
+            foreach ($builder->getExtensionConfig('asset_mapper') as $config) {
+                $assetMapperEnabled = $this->extractEnabledFlag($config, $assetMapperEnabled);
+            }
+        }
+
+        if ($frameworkEnabled === null && $assetMapperEnabled === null) {
+            return true;
+        }
+        if ($frameworkEnabled === null) {
+            return $assetMapperEnabled;
+        }
+        if ($assetMapperEnabled === null) {
+            return $frameworkEnabled;
+        }
+
+        return $frameworkEnabled || $assetMapperEnabled;
+    }
+
+    private function extractEnabledFlag(mixed $config, ?bool $current): ?bool
+    {
+        if (is_bool($config)) {
+            return $config;
+        }
+        if ($config === null) {
+            return true;
+        }
+        if (is_array($config) && array_key_exists('enabled', $config)) {
+            return (bool) $config['enabled'];
+        }
+
+        return $current;
     }
 
     private function prependTwig(ContainerBuilder $builder): void

@@ -88,8 +88,8 @@ final readonly class BlockInstance
         }
 
         return new self(
-            id: is_string($raw['id'] ?? null) && $raw['id'] !== '' ? $raw['id'] : 'blk_' . bin2hex(random_bytes(5)),
-            type: is_string($raw['type'] ?? null) ? $raw['type'] : 'core.unknown',
+            id: is_string($raw['id'] ?? null) && $raw['id'] !== '' ? mb_substr($raw['id'], 0, 64) : 'blk_' . bin2hex(random_bytes(5)),
+            type: is_string($raw['type'] ?? null) ? mb_substr($raw['type'], 0, 120) : 'core.unknown',
             schemaVersion: is_int($raw['v'] ?? null) ? $raw['v'] : (is_int($raw['schemaVersion'] ?? null) ? $raw['schemaVersion'] : 1),
             active: self::toBool($raw['active'] ?? true, true),
             data: is_array($raw['data'] ?? null) ? $raw['data'] : [],
@@ -119,6 +119,33 @@ final readonly class BlockInstance
     }
 
     /**
+     * Sanitizes a single block style value against CSS-breaking tokens (semicolons, braces, url(), expression()).
+     */
+    public static function sanitizeStyleValue(mixed $value): ?string
+    {
+        if (!is_scalar($value)) {
+            return null;
+        }
+
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        if (
+            preg_match('/[\x00-\x1F\x7F;{}<>\\\\"\']/', $trimmed) === 1
+            || str_contains($trimmed, '/*')
+            || str_contains($trimmed, '*/')
+            || preg_match('/(?:\b(?:url|expression|behavior|image-set)|(?<![a-z0-9_-])-moz-binding)\s*\(/i', $trimmed) === 1
+            || preg_match('/@import\b/i', $trimmed) === 1
+        ) {
+            return null;
+        }
+
+        return mb_substr($trimmed, 0, 120);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private static function normalizeStyle(mixed $raw): array
@@ -129,10 +156,17 @@ final readonly class BlockInstance
 
         $clean = [];
         foreach ($raw as $key => $value) {
-            if (!is_string($key) || preg_match('/^[a-zA-Z0-9_-]{1,40}$/', $key) !== 1 || !is_scalar($value)) {
+            if (count($clean) >= 32) {
+                break;
+            }
+            if (!is_string($key) || preg_match('/^[a-zA-Z0-9_-]{1,40}$/', $key) !== 1) {
                 continue;
             }
-            $clean[$key] = mb_substr(trim((string) $value), 0, 120);
+            $safeVal = self::sanitizeStyleValue($value);
+            if ($safeVal === null) {
+                continue;
+            }
+            $clean[$key] = $safeVal;
         }
 
         return $clean;

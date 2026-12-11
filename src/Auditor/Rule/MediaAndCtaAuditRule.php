@@ -6,10 +6,12 @@ namespace LiveUX\PageBuilderBundle\Auditor\Rule;
 
 use LiveUX\PageBuilderBundle\Attribute\AsPageAuditRule;
 use LiveUX\PageBuilderBundle\Contract\PageAuditRuleInterface;
+use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Experiment\VariantAssigner;
 use LiveUX\PageBuilderBundle\Model\AuditIssue;
 use LiveUX\PageBuilderBundle\Model\BlockInstance;
 use LiveUX\PageBuilderBundle\Model\PageKey;
+use LiveUX\PageBuilderBundle\Registry\BlockRegistry;
 
 #[AsPageAuditRule(priority: 30)]
 final class MediaAndCtaAuditRule implements PageAuditRuleInterface
@@ -18,6 +20,11 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
     public const string CODE_ORPHAN_CTA = 'cta.orphan_label';
     public const string CODE_EMPTY_BLOCK = 'block.empty_content';
     public const string CODE_DUPLICATE_AB_KEY = 'ab_test.duplicate_key';
+
+    public function __construct(
+        private readonly ?BlockRegistry $blockRegistry = null,
+    ) {
+    }
 
     public function audit(PageKey $pageKey, array $blocks): array
     {
@@ -50,11 +57,28 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
             default => null,
         };
 
-        foreach ($block->slots as $children) {
+        $definedSlots = $this->resolveDefinedSlots($block);
+        foreach ($block->slots as $slotName => $children) {
+            if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
+                continue;
+            }
             foreach ($children as $child) {
                 $this->inspectBlock($child, $issues, $seenAbKeys, $depth + 1);
             }
         }
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private function resolveDefinedSlots(BlockInstance $block): ?array
+    {
+        if ($this->blockRegistry === null || !$this->blockRegistry->has($block->type)) {
+            return null;
+        }
+        $handler = $this->blockRegistry->get($block->type);
+
+        return $handler instanceof SlotContainerInterface ? array_keys($handler->getSlotDefinitions($block)) : null;
     }
 
     /**

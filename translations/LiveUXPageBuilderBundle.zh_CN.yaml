@@ -73,7 +73,7 @@ page_builder:
     audience_role: '受众 / 角色'
     utm_targeting: 'UTM / 查询条件'
     form:
-        routes_hint: '引入 @LiveUXPageBuilderBundle/config/routes_public.php 以启用表单提交。'
+        routes_hint: '引入 @PageBuilderBundle/config/routes_public.php 以启用表单提交。'
         submit_error: 表单提交失败，请重试。
     ab:
         empty_variant: 为此变体添加区块
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: '封面图片 URL 或路径：'
     logo_cloud:
         partner_link: 合作伙伴徽标
+    canvas: '页面画布'
+    hero:
+        prev_slide: '上一张幻灯片'
+        next_slide: '下一张幻灯片'
+    announcement:
+        dismiss: '关闭公告'

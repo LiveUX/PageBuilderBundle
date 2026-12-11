@@ -700,10 +700,16 @@
   let currentPageKey = 'home';
   let historyStack = [];
   let redoStack = [];
-  let revisions = [
-    { v: 2, at: 'Today 14:20', by: 'Admin', note: 'Added summer promo slide', snapshot: structuredClone(pages.home) },
-    { v: 1, at: 'Yesterday 18:05', by: 'Admin', note: 'Initial storefront layout', snapshot: structuredClone(pages.home.slice(0, 3)) },
-  ];
+  let revisionsByPage = {
+    home: [
+      { v: 2, at: 'Today 14:20', by: 'Admin', note: 'Added summer promo slide', snapshot: structuredClone(pages.home) },
+      { v: 1, at: 'Yesterday 18:05', by: 'Admin', note: 'Initial storefront layout', snapshot: structuredClone(pages.home.slice(0, 3)) },
+    ],
+    landing_expo: [
+      { v: 1, at: 'Today 10:00', by: 'Admin', note: 'Initial Expo landing layout', snapshot: structuredClone(pages.landing_expo) },
+    ],
+  };
+  let toastTimer = null;
   let styleClipboard = null;
   let insertAtIndex = 0;
   let dragSecIdx = null;
@@ -713,6 +719,17 @@
   let selectedCatIds = new Set();
   let drawerTab = 'content';
 
+  function escHtml(v) {
+    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function safeId(v, fallback = 's') {
+    const clean = String(v ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+    return clean || (fallback + Date.now() + Math.floor(Math.random() * 1000));
+  }
+  function getRevisions() {
+    revisionsByPage[currentPageKey] = revisionsByPage[currentPageKey] || [{ v: 1, at: 'Initial', by: 'Admin', note: 'Initial snapshot', snapshot: structuredClone(getSections()) }];
+    return revisionsByPage[currentPageKey];
+  }
   function getSections() { return pages[currentPageKey]; }
   function setSections(arr) { pages[currentPageKey] = arr; }
   function pushHistory() {
@@ -728,9 +745,9 @@
   function undo() { if (!historyStack.length) return; redoStack.push(JSON.stringify(getSections())); setSections(JSON.parse(historyStack.pop())); updateHistoryBtns(); renderAll(); showToast(t('toast_undo')); }
   function redo() { if (!redoStack.length) return; historyStack.push(JSON.stringify(getSections())); setSections(JSON.parse(redoStack.pop())); updateHistoryBtns(); renderAll(); showToast(t('toast_redo')); }
   function grad(id) { return (GRADS.find(g => g.id === id) || GRADS[0]).css; }
-  function metaOf(type) { return BLOCKS.find(b => b.type === type) || { name: type }; }
+  function metaOf(type) { return BLOCKS.find(b => b.type === type) || { name: String(type ?? 'unknown') }; }
   function findCat(id) { return catData.find(c => c.id === id); }
-  function ed(id, key) { return `contenteditable="true" onblur="inlineSave('${id}','${key}',this.textContent)"`; }
+  function ed(id, key) { return `contenteditable="true" onblur="inlineSave('${safeId(id)}','${key}',this.textContent)"`; }
 
   function runAudit() {
     const issues = [];
@@ -740,24 +757,26 @@
     }
     secs.forEach(s => {
       if (s.type === 'cat_custom') {
-        const broken = (s.catIds || []).filter(cid => !findCat(cid));
+        const catIds = Array.isArray(s.catIds) ? s.catIds : [];
+        const broken = catIds.filter(cid => !findCat(cid));
         if (broken.length) {
           issues.push({
             severity: 'err', secId: s.id,
-            msg: `"${s.title}" references ${broken.length} deleted category ID (${broken.join(', ')}).`,
+            msg: `"${s.title || ''}" references ${broken.length} deleted category ID (${broken.join(', ')}).`,
             fixLabel: 'Remove Invalid IDs',
-            fix: () => { pushHistory(); s.catIds = s.catIds.filter(cid => !!findCat(cid)); renderAll(); }
+            fix: () => { pushHistory(); s.catIds = catIds.filter(cid => !!findCat(cid)); renderAll(); }
           });
         }
       }
       if (s.type === 'slider' && s.source === 'manual') {
-        const missingAlt = (s.slides || []).filter(sl => !sl.alt || !sl.alt.trim()).length;
+        const slides = Array.isArray(s.slides) ? s.slides : [];
+        const missingAlt = slides.filter(sl => sl && typeof sl === 'object' && (!sl.alt || !String(sl.alt).trim())).length;
         if (missingAlt) {
           issues.push({
             severity: 'warn', secId: s.id,
             msg: `Hero Slider has ${missingAlt} slide(s) missing SEO alt text.`,
             fixLabel: 'Generate Alt Text',
-            fix: () => { pushHistory(); s.slides.forEach(sl => { if (!sl.alt) sl.alt = sl.title || 'Hero Banner'; }); renderAll(); }
+            fix: () => { pushHistory(); slides.forEach(sl => { if (sl && typeof sl === 'object' && !sl.alt) sl.alt = sl.title || 'Hero Banner'; }); renderAll(); }
           });
         }
       }
@@ -769,7 +788,8 @@
           fix: () => { pushHistory(); s.endAt = ''; renderAll(); }
         });
       }
-      if (s.endAt && s.endAt < '2026-12-06' && s.active) {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      if (s.endAt && s.endAt < todayIso && s.active) {
         issues.push({
           severity: 'warn', secId: s.id,
           msg: `"${metaOf(s.type).name}" expired on ${s.endAt} but is still active on canvas.`,
@@ -807,11 +827,11 @@
     } else {
       host.innerHTML = `<div style="font-size:12px;font-weight:700">Score: <span class="pill ${score < 80 ? 'err' : 'warn'}">${score}/100</span> (${issues.length})</div>` +
         issues.map((it, idx) => `
-          <div class="audit-row ${it.severity}">
-            <div style="font-size:12px"><strong>${it.severity === 'err' ? '⛔ Error' : '⚠ Warning'}:</strong> ${it.msg}</div>
+          <div class="audit-row ${escHtml(it.severity)}">
+            <div style="font-size:12px"><strong>${it.severity === 'err' ? '⛔ Error' : '⚠ Warning'}:</strong> ${escHtml(it.msg)}</div>
             <div style="display:flex;gap:5px;flex-shrink:0">
-              ${it.secId ? `<button class="btn" style="height:26px;font-size:10.5px" onclick="closeAuditModal();scrollToSec('${it.secId}')">Locate</button>` : ''}
-              ${it.fix ? `<button class="btn btn-primary" style="height:26px;font-size:10.5px" onclick="runAuditFix(${idx})">⚡ ${it.fixLabel}</button>` : ''}
+              ${it.secId ? `<button class="btn" style="height:26px;font-size:10.5px" onclick="closeAuditModal();scrollToSec('${safeId(it.secId)}')">Locate</button>` : ''}
+              ${it.fix ? `<button class="btn btn-primary" style="height:26px;font-size:10.5px" onclick="runAuditFix(${idx})">⚡ ${escHtml(it.fixLabel)}</button>` : ''}
             </div>
           </div>`).join('');
     }
@@ -823,9 +843,10 @@
   function renderOutline() {
     const secs = getSections(); const { issues } = runAudit();
     document.getElementById('outlineHost').innerHTML = secs.map((s, idx) => {
+      const sid = safeId(s.id);
       const secIssues = issues.filter(i => i.secId === s.id);
-      return `<div class="outline-item ${!s.active ? 'off' : ''} ${secIssues.length ? 'has-issue' : ''}" onclick="scrollToSec('${s.id}')">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${idx + 1}. ${metaOf(s.type).name}</span>
+      return `<div class="outline-item ${!s.active ? 'off' : ''} ${secIssues.length ? 'has-issue' : ''}" onclick="scrollToSec('${sid}')">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${idx + 1}. ${escHtml(metaOf(s.type).name)}</span>
         <span class="outline-badges">${s.locked?'🔒':''}${s.global?'🌐':''}${secIssues.length?'⚠':''}${!s.active?'🚫':''}</span>
       </div>`;
     }).join('');
@@ -836,25 +857,27 @@
     const host = document.getElementById('canvasHost');
     let html = `<div class="insert-line ${secs.length === 0 ? 'always' : ''}"><button class="insert-btn" onclick="openLib(0)">${t('insert_here')}</button></div>`;
     secs.forEach((s, idx) => {
+      const sid = safeId(s.id);
       const secIssues = issues.filter(i => i.secId === s.id);
       const surfaceClass = s.surface === 'muted' ? 'surface-muted' : (s.surface === 'primary-soft' ? 'surface-primary-soft' : '');
+      const noteText = String(s.note ?? '');
       html += `
-        <div class="canvas-block ${!s.active ? 'hidden-block' : ''} ${surfaceClass}" id="blk-${s.id}" draggable="${!s.locked}" data-sidx="${idx}" oncontextmenu="openCtxMenu(event,'${s.id}')">
+        <div class="canvas-block ${!s.active ? 'hidden-block' : ''} ${surfaceClass}" id="blk-${sid}" draggable="${!s.locked}" data-sidx="${idx}" oncontextmenu="openCtxMenu(event,'${sid}')">
           <div class="meta-strip">
             ${s.global ? `<span class="meta-tag global">🌐 Global Sync</span>` : ''}
             ${s.locked ? `<span class="meta-tag">🔒 Locked</span>` : ''}
-            ${s.note ? `<span class="meta-tag note" title="${s.note}">📝 ${s.note.slice(0,28)}${s.note.length>28?'…':''}</span>` : ''}
-            ${s.utm ? `<span class="meta-tag">🎯 UTM: ${s.utm}</span>` : ''}
-            ${s.role && s.role !== 'all' ? `<span class="meta-tag">👤 ${s.role}</span>` : ''}
-            ${secIssues.length ? `<span class="meta-tag ${secIssues[0].severity}" style="cursor:pointer" onclick="openAuditModal()">⚠ ${secIssues.length} Audit Issue</span>` : ''}
+            ${noteText ? `<span class="meta-tag note" title="${escHtml(noteText)}">📝 ${escHtml(noteText.slice(0,28))}${noteText.length>28?'…':''}</span>` : ''}
+            ${s.utm ? `<span class="meta-tag">🎯 UTM: ${escHtml(s.utm)}</span>` : ''}
+            ${s.role && s.role !== 'all' ? `<span class="meta-tag">👤 ${escHtml(s.role)}</span>` : ''}
+            ${secIssues.length ? `<span class="meta-tag ${escHtml(secIssues[0].severity)}" style="cursor:pointer" onclick="openAuditModal()">⚠ ${secIssues.length} Audit Issue</span>` : ''}
           </div>
           <div class="float-bar">
-            <span class="float-label">${s.locked ? '🔒' : '⋮⋮'} ${metaOf(s.type).name}</span>
+            <span class="float-label">${s.locked ? '🔒' : '⋮⋮'} ${escHtml(metaOf(s.type).name)}</span>
             ${!s.locked ? `<button class="fb-btn" onclick="moveSec(${idx},-1)">↑</button><button class="fb-btn" onclick="moveSec(${idx},1)">↓</button>` : ''}
-            <button class="fb-btn" onclick="dupSec('${s.id}')">⧉</button>
-            <button class="fb-btn" onclick="toggleSec('${s.id}')">${s.active ? '👁' : '🚫'}</button>
-            <button class="fb-btn" onclick="openDrawer('${s.id}')">${t('settings')}</button>
-            ${!s.locked ? `<button class="fb-btn del" onclick="delSec('${s.id}')">✕</button>` : ''}
+            <button class="fb-btn" onclick="dupSec('${sid}')">⧉</button>
+            <button class="fb-btn" onclick="toggleSec('${sid}')">${s.active ? '👁' : '🚫'}</button>
+            <button class="fb-btn" onclick="openDrawer('${sid}')">${t('settings')}</button>
+            ${!s.locked ? `<button class="fb-btn del" onclick="delSec('${sid}')">✕</button>` : ''}
           </div>
           ${renderBlock(s)}
           ${s.divider === 'wave' ? `<svg class="shape-wave" viewBox="0 0 1200 40" preserveAspectRatio="none"><path d="M0,20 C300,45 900,-5 1200,20 L1200,40 L0,40 Z" fill="currentColor"/></svg>` : ''}
@@ -867,6 +890,7 @@
   }
 
   function renderBlock(s) {
+    const sid = safeId(s.id);
     if (s.type === 'slider') {
       const slides = s.slides || [];
       const curIdx = Math.min(s.activeSlide || 0, Math.max(0, slides.length - 1));
@@ -876,16 +900,16 @@
           <span style="font-size:10px;text-transform:uppercase;letter-spacing:.08em;background:rgba(255,255,255,0.18);padding:2px 8px;border-radius:999px">
             ${s.source === 'entity' ? 'DB Entity Slider (Auto)' : 'Inline Slides · Autoplay Paused in Editor'}
           </span>
-          ${sl.schedule ? `<span style="font-size:10px;background:rgba(0,0,0,0.35);padding:2px 8px;border-radius:999px">📅 ${sl.schedule}</span>` : ''}
+          ${sl.schedule ? `<span style="font-size:10px;background:rgba(0,0,0,0.35);padding:2px 8px;border-radius:999px">📅 ${escHtml(sl.schedule)}</span>` : ''}
         </div>
-        <h2 style="font-size:21px;font-weight:800;line-height:1.15" contenteditable="true" onblur="inlineSlideSave('${s.id}',${curIdx},'title',this.textContent)">${sl.title}</h2>
-        <p style="font-size:12px;opacity:.92;max-width:440px" contenteditable="true" onblur="inlineSlideSave('${s.id}',${curIdx},'subtitle',this.textContent)">${sl.subtitle || ''}</p>
-        <div><span style="display:inline-block;margin-top:4px;background:#fff;color:#18181b;font-size:11px;font-weight:700;padding:6px 13px;border-radius:8px">${sl.btn || 'Explore'} →</span></div>
+        <h2 style="font-size:21px;font-weight:800;line-height:1.15" contenteditable="true" onblur="inlineSlideSave('${sid}',${curIdx},'title',this.textContent)">${escHtml(sl.title)}</h2>
+        <p style="font-size:12px;opacity:.92;max-width:440px" contenteditable="true" onblur="inlineSlideSave('${sid}',${curIdx},'subtitle',this.textContent)">${escHtml(sl.subtitle || '')}</p>
+        <div><span style="display:inline-block;margin-top:4px;background:#fff;color:#18181b;font-size:11px;font-weight:700;padding:6px 13px;border-radius:8px">${escHtml(sl.btn || 'Explore')} →</span></div>
         <div class="slider-editor-bar">
-          <button onclick="switchSlide('${s.id}',-1)">‹</button>
+          <button onclick="switchSlide('${sid}',-1)">‹</button>
           <span>Slide ${curIdx + 1}/${slides.length}</span>
-          <button onclick="switchSlide('${s.id}',1)">›</button>
-          <button onclick="addSlide('${s.id}')">+ Slide</button>
+          <button onclick="switchSlide('${sid}',1)">›</button>
+          <button onclick="addSlide('${sid}')">+ Slide</button>
         </div>
       </div>`;
     }
@@ -895,15 +919,15 @@
       return `<div class="cat-sec-wrap">
         <div class="cat-sec-head">
           <div>
-            <span class="pill" style="margin-bottom:4px">Main Category · ${parent.name}</span>
-            <h3 style="font-size:15px;font-weight:800" ${ed(s.id,'title')}>${s.title}</h3>
-            <p style="font-size:11px;color:var(--muted-fg)" ${ed(s.id,'subtitle')}>${s.subtitle || ''}</p>
+            <span class="pill" style="margin-bottom:4px">Main Category · ${escHtml(parent.name)}</span>
+            <h3 style="font-size:15px;font-weight:800" ${ed(sid,'title')}>${escHtml(s.title)}</h3>
+            <p style="font-size:11px;color:var(--muted-fg)" ${ed(sid,'subtitle')}>${escHtml(s.subtitle || '')}</p>
           </div>
-          <span style="font-size:11px;font-weight:700;color:var(--primary)">All ${parent.name} (${parent.count}) →</span>
+          <span style="font-size:11px;font-weight:700;color:var(--primary)">All ${escHtml(parent.name)} (${parent.count}) →</span>
         </div>
         <div class="${s.showBanner ? 'cat-sec-layout' : ''}">
-          ${s.showBanner ? `<div class="cat-sec-hero" style="background:${grad(s.bg)}"><div style="width:54px;height:54px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;padding:7px">${IMG[parent.img]}</div><div><div style="font-size:14px;font-weight:800">${parent.name}</div><div style="font-size:10.5px;opacity:.9">${subs.length} subcategories · ${parent.count} items</div></div></div>` : ''}
-          <div class="sf-cat-grid cols-4">${subs.map(c => `<div class="sf-cat-card"><div class="sf-cat-stage">${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${c.name}</div><div class="sf-cat-count">${c.count} items</div></div></div>`).join('')}</div>
+          ${s.showBanner ? `<div class="cat-sec-hero" style="background:${grad(s.bg)}"><div style="width:54px;height:54px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;padding:7px">${IMG[parent.img]}</div><div><div style="font-size:14px;font-weight:800">${escHtml(parent.name)}</div><div style="font-size:10.5px;opacity:.9">${subs.length} subcategories · ${parent.count} items</div></div></div>` : ''}
+          <div class="sf-cat-grid cols-4">${subs.map(c => `<div class="sf-cat-card"><div class="sf-cat-stage">${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${escHtml(c.name)}</div><div class="sf-cat-count">${c.count} items</div></div></div>`).join('')}</div>
         </div>
       </div>`;
     }
@@ -912,35 +936,35 @@
         <div class="cat-sec-head">
           <div>
             <span class="pill" style="margin-bottom:4px">Custom Collection · Drag Cards Inside Block</span>
-            <h3 style="font-size:15px;font-weight:800" ${ed(s.id,'title')}>${s.title}</h3>
-            <p style="font-size:11px;color:var(--muted-fg)" ${ed(s.id,'subtitle')}>${s.subtitle || ''}</p>
+            <h3 style="font-size:15px;font-weight:800" ${ed(sid,'title')}>${escHtml(s.title)}</h3>
+            <p style="font-size:11px;color:var(--muted-fg)" ${ed(sid,'subtitle')}>${escHtml(s.subtitle || '')}</p>
           </div>
-          <button class="btn" style="height:26px;font-size:10.5px" onclick="openDrawer('${s.id}')">Pick Categories</button>
+          <button class="btn" style="height:26px;font-size:10.5px" onclick="openDrawer('${sid}')">Pick Categories</button>
         </div>
         <div class="sf-cat-grid cols-4">
           ${(s.catIds || []).map((cid, ci) => {
             const c = findCat(cid);
-            if (!c) return `<div class="sf-cat-card broken"><div class="sf-cat-stage" style="background:transparent;font-size:22px">⚠</div><div class="sf-cat-body"><div class="sf-cat-title" style="color:var(--red)">Deleted (${cid})</div><div class="sf-cat-count">Auto-hidden live</div></div></div>`;
-            return `<div class="sf-cat-card custom-cat-card" draggable="true" data-sec-id="${s.id}" data-cc-idx="${ci}"><div class="sf-cat-stage"><span class="mini-grip">⋮⋮</span>${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${c.name}</div><div class="sf-cat-count">${c.count} items</div></div></div>`;
+            if (!c) return `<div class="sf-cat-card broken"><div class="sf-cat-stage" style="background:transparent;font-size:22px">⚠</div><div class="sf-cat-body"><div class="sf-cat-title" style="color:var(--red)">Deleted (${escHtml(cid)})</div><div class="sf-cat-count">Auto-hidden live</div></div></div>`;
+            return `<div class="sf-cat-card custom-cat-card" draggable="true" data-sec-id="${sid}" data-cc-idx="${ci}"><div class="sf-cat-stage"><span class="mini-grip">⋮⋮</span>${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${escHtml(c.name)}</div><div class="sf-cat-count">${c.count} items</div></div></div>`;
           }).join('')}
         </div>
       </div>`;
     }
     if (s.type === 'categories') {
       const list = catData.filter(c => c.home).slice(0, 6);
-      return `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><strong style="font-size:14px" ${ed(s.id,'title')}>${s.title}</strong><span style="font-size:11px;color:var(--primary);font-weight:600">All Categories →</span></div><div class="sf-cat-grid">${list.map(c => `<div class="sf-cat-card"><div class="sf-cat-stage">${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${c.name}</div></div></div>`).join('')}</div></div>`;
+      return `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><strong style="font-size:14px" ${ed(sid,'title')}>${escHtml(s.title)}</strong><span style="font-size:11px;color:var(--primary);font-weight:600">All Categories →</span></div><div class="sf-cat-grid">${list.map(c => `<div class="sf-cat-card"><div class="sf-cat-stage">${IMG[c.img]}</div><div class="sf-cat-body"><div class="sf-cat-title">${escHtml(c.name)}</div></div></div>`).join('')}</div></div>`;
     }
     if (s.type === 'columns') {
-      return `<div><strong style="font-size:14px;display:block;margin-bottom:9px" ${ed(s.id,'title')}>${s.title}</strong><div class="cols-grid"><div class="col-slot"><span class="pill" style="align-self:flex-start">Slot: Left</span><strong style="font-size:13px" ${ed(s.id,'leftTitle')}>${s.leftTitle}</strong><p style="font-size:11.5px;color:var(--muted-fg)" ${ed(s.id,'leftBody')}>${s.leftBody}</p></div><div class="col-slot"><span class="pill" style="align-self:flex-start">Slot: Right</span><strong style="font-size:13px" ${ed(s.id,'rightTitle')}>${s.rightTitle}</strong><p style="font-size:11.5px;color:var(--muted-fg)" ${ed(s.id,'rightBody')}>${s.rightBody}</p></div></div></div>`;
+      return `<div><strong style="font-size:14px;display:block;margin-bottom:9px" ${ed(sid,'title')}>${escHtml(s.title)}</strong><div class="cols-grid"><div class="col-slot"><span class="pill" style="align-self:flex-start">Slot: Left</span><strong style="font-size:13px" ${ed(sid,'leftTitle')}>${escHtml(s.leftTitle)}</strong><p style="font-size:11.5px;color:var(--muted-fg)" ${ed(sid,'leftBody')}>${escHtml(s.leftBody)}</p></div><div class="col-slot"><span class="pill" style="align-self:flex-start">Slot: Right</span><strong style="font-size:13px" ${ed(sid,'rightTitle')}>${escHtml(s.rightTitle)}</strong><p style="font-size:11.5px;color:var(--muted-fg)" ${ed(sid,'rightBody')}>${escHtml(s.rightBody)}</p></div></div></div>`;
     }
     if (s.type === 'raw_html') {
-      return `<div class="raw-html-box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><strong style="color:#60a5fa">&lt;/&gt; ${s.title} (${s.mode === 'embed' ? 'Safe Embed' : 'Role-Guarded Raw HTML'})</strong><span style="font-size:10px;color:#a1a1aa">Sandboxed in editor (no raw &lt;script&gt; execution)</span></div><pre style="white-space:pre-wrap;color:#a7f3d0">${(s.code || '').replace(/</g,'&lt;')}</pre></div>`;
+      return `<div class="raw-html-box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><strong style="color:#60a5fa">&lt;/&gt; ${escHtml(s.title)} (${s.mode === 'embed' ? 'Safe Embed' : 'Role-Guarded Raw HTML'})</strong><span style="font-size:10px;color:#a1a1aa">Sandboxed in editor (no raw &lt;script&gt; execution)</span></div><pre style="white-space:pre-wrap;color:#a7f3d0">${escHtml(s.code || '')}</pre></div>`;
     }
-    if (s.type === 'announcement') return `<div class="ann-bar"><span ${ed(s.id,'title')}>${s.title}</span></div>`;
+    if (s.type === 'announcement') return `<div class="ann-bar"><span ${ed(sid,'title')}>${escHtml(s.title)}</span></div>`;
     if (s.type === 'products') {
-      return `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><strong style="font-size:14px" ${ed(s.id,'title')}>${s.title}</strong><span class="pill">${s.source}</span></div><div class="prod-grid">${[['2506 Eco Pen','$0.85','pen_plastic'],['TRM-500 Steel Flask','$12.40','thermos_steel'],['AJ-26 Leather Notebook','$6.90','notebook'],['PB-10K Powerbank','$19.50','powerbank']].map(([n,p,im]) => `<div class="prod-card"><div class="prod-img">${IMG[im]}</div><div style="font-size:11px;font-weight:600">${n}</div><div style="font-size:11.5px;font-weight:700;color:var(--emerald)">${p}</div></div>`).join('')}</div></div>`;
+      return `<div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><strong style="font-size:14px" ${ed(sid,'title')}>${escHtml(s.title)}</strong><span class="pill">${escHtml(s.source)}</span></div><div class="prod-grid">${[['2506 Eco Pen','$0.85','pen_plastic'],['TRM-500 Steel Flask','$12.40','thermos_steel'],['AJ-26 Leather Notebook','$6.90','notebook'],['PB-10K Powerbank','$19.50','powerbank']].map(([n,p,im]) => `<div class="prod-card"><div class="prod-img">${IMG[im]}</div><div style="font-size:11px;font-weight:600">${n}</div><div style="font-size:11.5px;font-weight:700;color:var(--emerald)">${p}</div></div>`).join('')}</div></div>`;
     }
-    return `<div class="cta-strip"><div><strong style="font-size:14px;display:block" ${ed(s.id,'title')}>${s.title}</strong><span style="font-size:11.5px;color:var(--muted-fg)" ${ed(s.id,'subtitle')}>${s.subtitle || ''}</span></div><span class="btn btn-primary">${s.btn || 'Request Quote'} →</span></div>`;
+    return `<div class="cta-strip"><div><strong style="font-size:14px;display:block" ${ed(sid,'title')}>${escHtml(s.title)}</strong><span style="font-size:11.5px;color:var(--muted-fg)" ${ed(sid,'subtitle')}>${escHtml(s.subtitle || '')}</span></div><span class="btn btn-primary">${escHtml(s.btn || 'Request Quote')} →</span></div>`;
   }
 
   function bindCanvasDragDrop(host) {
@@ -971,9 +995,9 @@
     });
   }
 
-  function switchSlide(id, dir) { const s = getSections().find(x => x.id === id); if (!s?.slides.length) return; s.activeSlide = ((s.activeSlide || 0) + dir + s.slides.length) % s.slides.length; renderCanvas(); }
-  function addSlide(id) { const s = getSections().find(x => x.id === id); if (!s) return; pushHistory(); s.slides.push({ title: 'New Campaign Slide', subtitle: 'Subtitle goes here', btn: 'Explore', bg: GRADS[s.slides.length % GRADS.length].id, alt: 'New campaign', schedule: '' }); s.activeSlide = s.slides.length - 1; renderAll(); showToast('Slide added'); }
-  function inlineSlideSave(id, idx, key, val) { const s = getSections().find(x => x.id === id); if (s?.slides[idx]) { s.slides[idx][key] = val.trim(); updateAuditBadge(); } }
+  function switchSlide(id, dir) { const s = getSections().find(x => x.id === id); if (!Array.isArray(s?.slides) || !s.slides.length) return; s.activeSlide = ((s.activeSlide || 0) + dir + s.slides.length) % s.slides.length; renderCanvas(); }
+  function addSlide(id) { const s = getSections().find(x => x.id === id); if (!s) return; pushHistory(); if (!Array.isArray(s.slides)) s.slides = []; s.slides.push({ title: 'New Campaign Slide', subtitle: 'Subtitle goes here', btn: 'Explore', bg: GRADS[s.slides.length % GRADS.length].id, alt: 'New campaign', schedule: '' }); s.activeSlide = s.slides.length - 1; renderAll(); showToast('Slide added'); }
+  function inlineSlideSave(id, idx, key, val) { const s = getSections().find(x => x.id === id); if (Array.isArray(s?.slides) && s.slides[idx]) { s.slides[idx][key] = val.trim(); updateAuditBadge(); } }
   function inlineSave(id, key, val) { const s = getSections().find(x => x.id === id); if (s) { s[key] = val.trim(); updateAuditBadge(); } }
   function moveSec(idx, dir) { const secs = getSections(); const ni = idx + dir; if (ni < 0 || ni >= secs.length) return; pushHistory(); const [m] = secs.splice(idx, 1); secs.splice(ni, 0, m); renderAll(); }
   function dupSec(id) { const secs = getSections(); const i = secs.findIndex(x => x.id === id); if (i < 0) return; pushHistory(); secs.splice(i + 1, 0, structuredClone({ ...secs[i], id: 's' + Date.now(), locked: false })); renderAll(); showToast('Block duplicated'); }
@@ -983,18 +1007,19 @@
 
   function openCtxMenu(e, id) {
     e.preventDefault(); const s = getSections().find(x => x.id === id); if (!s) return;
+    const sid = safeId(s.id);
     const m = document.getElementById('ctxMenu');
     m.innerHTML = `
-      <button class="ctx-item" onclick="closeCtxMenu();openDrawer('${id}')"><span>${t('ctx_settings')}</span></button>
-      <button class="ctx-item" onclick="closeCtxMenu();dupSec('${id}')"><span>${t('ctx_dup')}</span><kbd>Ctrl+D</kbd></button>
+      <button class="ctx-item" onclick="closeCtxMenu();openDrawer('${sid}')"><span>${t('ctx_settings')}</span></button>
+      <button class="ctx-item" onclick="closeCtxMenu();dupSec('${sid}')"><span>${t('ctx_dup')}</span><kbd>Ctrl+D</kbd></button>
       <div class="ctx-sep"></div>
-      <button class="ctx-item" onclick="copyStyle('${id}')"><span>${t('ctx_copy_style')}</span></button>
-      <button class="ctx-item" onclick="pasteStyle('${id}')" ${!styleClipboard ? 'disabled style="opacity:.4"' : ''}><span>${t('ctx_paste_style')}</span></button>
+      <button class="ctx-item" onclick="copyStyle('${sid}')"><span>${t('ctx_copy_style')}</span></button>
+      <button class="ctx-item" onclick="pasteStyle('${sid}')" ${!styleClipboard ? 'disabled style="opacity:.4"' : ''}><span>${t('ctx_paste_style')}</span></button>
       <div class="ctx-sep"></div>
-      <button class="ctx-item" onclick="toggleProp('${id}','locked')"><span>${s.locked ? t('ctx_unlock') : t('ctx_lock')}</span></button>
-      <button class="ctx-item" onclick="toggleProp('${id}','global')"><span>${s.global ? t('ctx_detach') : t('ctx_global')}</span></button>
-      <button class="ctx-item" onclick="promptNote('${id}')"><span>${t('ctx_note')}</span></button>
-      ${!s.locked ? `<div class="ctx-sep"></div><button class="ctx-item danger" onclick="closeCtxMenu();delSec('${id}')"><span>${t('ctx_delete')}</span></button>` : ''}
+      <button class="ctx-item" onclick="toggleProp('${sid}','locked')"><span>${s.locked ? t('ctx_unlock') : t('ctx_lock')}</span></button>
+      <button class="ctx-item" onclick="toggleProp('${sid}','global')"><span>${s.global ? t('ctx_detach') : t('ctx_global')}</span></button>
+      <button class="ctx-item" onclick="promptNote('${sid}')"><span>${t('ctx_note')}</span></button>
+      ${!s.locked ? `<div class="ctx-sep"></div><button class="ctx-item danger" onclick="closeCtxMenu();delSec('${sid}')"><span>${t('ctx_delete')}</span></button>` : ''}
     `;
     m.style.left = Math.min(e.clientX, window.innerWidth - 210) + 'px';
     m.style.top = Math.min(e.clientY, window.innerHeight - 280) + 'px';
@@ -1009,43 +1034,44 @@
 
   function openDrawer(id, tab = drawerTab) {
     drawerTab = tab; const s = getSections().find(x => x.id === id); if (!s) return;
+    const sid = safeId(s.id);
     let body = '';
     if (tab === 'content') {
       body = `
-        <div class="field"><label>Title</label><input value="${s.title || ''}" oninput="updSec('${s.id}','title',this.value)" /></div>
-        ${s.subtitle !== undefined ? `<div class="field"><label>Subtitle</label><input value="${s.subtitle}" oninput="updSec('${s.id}','subtitle',this.value)" /></div>` : ''}
-        ${s.type === 'slider' ? `<div class="field"><label>Slide Source</label><select onchange="updSec('${s.id}','source',this.value);openDrawer('${s.id}','content')"><option value="manual" ${s.source==='manual'?'selected':''}>Inline Slides (Page-Specific)</option><option value="entity" ${s.source==='entity'?'selected':''}>DB Slider Entity (Auto)</option></select></div>` : ''}
-        ${s.type === 'cat_section' ? `<div class="field"><label>Root Category</label><select onchange="updSec('${s.id}','parentId',this.value);openDrawer('${s.id}','content')">${catData.map(c => `<option value="${c.id}" ${s.parentId===c.id?'selected':''}>${c.name}</option>`).join('')}</select></div><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px"><input type="checkbox" ${s.showBanner?'checked':''} onchange="updSec('${s.id}','showBanner',this.checked)" /> Show Left Hero Banner</label>` : ''}
-        ${s.type === 'cat_custom' ? `<div class="field"><label>Categories</label><div class="cat-pick-list">${catData.map(c => { const on = (s.catIds||[]).includes(c.id); return `<div class="cat-pick-item ${on?'checked':''}" onclick="toggleCustomCat('${s.id}','${c.id}')">${on?'✓':'+'} ${c.name}</div>`; }).join('')}</div></div>` : ''}
-        ${s.type === 'raw_html' ? `<div class="field"><label>Mode</label><select onchange="updSec('${s.id}','mode',this.value)"><option value="embed" ${s.mode==='embed'?'selected':''}>Safe Embed (Allowlist)</option><option value="raw" ${s.mode==='raw'?'selected':''}>Trusted Raw HTML (Super Admin)</option></select></div><div class="field"><label>Code</label><textarea oninput="updSec('${s.id}','code',this.value)">${s.code || ''}</textarea></div>` : ''}
-        ${s.bg ? `<div class="field"><label>Cover Media (LiveUX FileManager)</label><div class="fm-picker">${GRADS.map(g => `<div class="fm-thumb ${s.bg===g.id?'active':''}" style="background:${g.css}" onclick="updSec('${s.id}','bg','${g.id}');openDrawer('${s.id}','content')">${g.label}</div>`).join('')}</div></div>` : ''}
+        <div class="field"><label>Title</label><input value="${escHtml(s.title || '')}" oninput="updSec('${sid}','title',this.value)" /></div>
+        ${s.subtitle !== undefined ? `<div class="field"><label>Subtitle</label><input value="${escHtml(s.subtitle)}" oninput="updSec('${sid}','subtitle',this.value)" /></div>` : ''}
+        ${s.type === 'slider' ? `<div class="field"><label>Slide Source</label><select onchange="updSec('${sid}','source',this.value);openDrawer('${sid}','content')"><option value="manual" ${s.source==='manual'?'selected':''}>Inline Slides (Page-Specific)</option><option value="entity" ${s.source==='entity'?'selected':''}>DB Slider Entity (Auto)</option></select></div>` : ''}
+        ${s.type === 'cat_section' ? `<div class="field"><label>Root Category</label><select onchange="updSec('${sid}','parentId',this.value);openDrawer('${sid}','content')">${catData.map(c => `<option value="${escHtml(c.id)}" ${s.parentId===c.id?'selected':''}>${escHtml(c.name)}</option>`).join('')}</select></div><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px"><input type="checkbox" ${s.showBanner?'checked':''} onchange="updSec('${sid}','showBanner',this.checked)" /> Show Left Hero Banner</label>` : ''}
+        ${s.type === 'cat_custom' ? `<div class="field"><label>Categories</label><div class="cat-pick-list">${catData.map(c => { const on = (s.catIds||[]).includes(c.id); return `<div class="cat-pick-item ${on?'checked':''}" onclick="toggleCustomCat('${sid}','${safeId(c.id)}')">${on?'✓':'+'} ${escHtml(c.name)}</div>`; }).join('')}</div></div>` : ''}
+        ${s.type === 'raw_html' ? `<div class="field"><label>Mode</label><select onchange="updSec('${sid}','mode',this.value)"><option value="embed" ${s.mode==='embed'?'selected':''}>Safe Embed (Allowlist)</option><option value="raw" ${s.mode==='raw'?'selected':''}>Trusted Raw HTML (Super Admin)</option></select></div><div class="field"><label>Code</label><textarea oninput="updSec('${sid}','code',this.value)">${escHtml(s.code || '')}</textarea></div>` : ''}
+        ${s.bg ? `<div class="field"><label>Cover Media (LiveUX FileManager)</label><div class="fm-picker">${GRADS.map(g => `<div class="fm-thumb ${s.bg===g.id?'active':''}" style="background:${g.css}" onclick="updSec('${sid}','bg','${g.id}');openDrawer('${sid}','content')">${escHtml(g.label)}</div>`).join('')}</div></div>` : ''}
       `;
     } else if (tab === 'style') {
       body = `
-        <div class="field"><label>Surface Token</label><select onchange="updSec('${s.id}','surface',this.value)"><option value="default" ${s.surface==='default'?'selected':''}>Default</option><option value="muted" ${s.surface==='muted'?'selected':''}>Muted</option><option value="primary-soft" ${s.surface==='primary-soft'?'selected':''}>Primary Soft</option></select></div>
-        <div class="field"><label>Entrance Animation (Motion)</label><select onchange="updSec('${s.id}','anim',this.value)"><option value="none" ${s.anim==='none'?'selected':''}>None</option><option value="fade-up" ${s.anim==='fade-up'?'selected':''}>Fade Up</option><option value="fade-in" ${s.anim==='fade-in'?'selected':''}>Fade In</option><option value="zoom-in" ${s.anim==='zoom-in'?'selected':''}>Zoom In</option></select></div>
-        <div class="field"><label>Shape Divider</label><select onchange="updSec('${s.id}','divider',this.value)"><option value="none" ${s.divider==='none'?'selected':''}>None</option><option value="wave" ${s.divider==='wave'?'selected':''}>Bottom Wave (SVG)</option></select></div>
-        <div class="field"><label>Editorial Note</label><input value="${s.note || ''}" oninput="updSec('${s.id}','note',this.value)" /></div>
+        <div class="field"><label>Surface Token</label><select onchange="updSec('${sid}','surface',this.value)"><option value="default" ${s.surface==='default'?'selected':''}>Default</option><option value="muted" ${s.surface==='muted'?'selected':''}>Muted</option><option value="primary-soft" ${s.surface==='primary-soft'?'selected':''}>Primary Soft</option></select></div>
+        <div class="field"><label>Entrance Animation (Motion)</label><select onchange="updSec('${sid}','anim',this.value)"><option value="none" ${s.anim==='none'?'selected':''}>None</option><option value="fade-up" ${s.anim==='fade-up'?'selected':''}>Fade Up</option><option value="fade-in" ${s.anim==='fade-in'?'selected':''}>Fade In</option><option value="zoom-in" ${s.anim==='zoom-in'?'selected':''}>Zoom In</option></select></div>
+        <div class="field"><label>Shape Divider</label><select onchange="updSec('${sid}','divider',this.value)"><option value="none" ${s.divider==='none'?'selected':''}>None</option><option value="wave" ${s.divider==='wave'?'selected':''}>Bottom Wave (SVG)</option></select></div>
+        <div class="field"><label>Editorial Note</label><input value="${escHtml(s.note || '')}" oninput="updSec('${sid}','note',this.value)" /></div>
       `;
     } else {
       body = `
-        <div style="display:flex;gap:14px"><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" ${s.devices?.d!==false?'checked':''} onchange="updDevice('${s.id}','d',this.checked)" /> Desktop</label><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" ${s.devices?.m!==false?'checked':''} onchange="updDevice('${s.id}','m',this.checked)" /> Mobile</label></div>
-        <div class="field"><label>Audience / Role</label><select onchange="updSec('${s.id}','role',this.value)"><option value="all" ${s.role==='all'?'selected':''}>Everyone</option><option value="ROLE_DEALER" ${s.role==='ROLE_DEALER'?'selected':''}>Dealers Only (B2B)</option><option value="guest" ${s.role==='guest'?'selected':''}>Guests Only</option></select></div>
-        <div class="field"><label>UTM Campaign</label><input value="${s.utm || ''}" placeholder="e.g. expo2026" oninput="updSec('${s.id}','utm',this.value)" /></div>
-        <div class="field"><label>Start Date</label><input type="date" value="${s.startAt || ''}" oninput="updSec('${s.id}','startAt',this.value)" /></div>
-        <div class="field"><label>End Date</label><input type="date" value="${s.endAt || ''}" oninput="updSec('${s.id}','endAt',this.value)" /></div>
-        <label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px"><input type="checkbox" ${s.locked?'checked':''} onchange="updSec('${s.id}','locked',this.checked)" /> 🔒 Lock Block</label>
+        <div style="display:flex;gap:14px"><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" ${s.devices?.d!==false?'checked':''} onchange="updDevice('${sid}','d',this.checked)" /> Desktop</label><label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:5px"><input type="checkbox" ${s.devices?.m!==false?'checked':''} onchange="updDevice('${sid}','m',this.checked)" /> Mobile</label></div>
+        <div class="field"><label>Audience / Role</label><select onchange="updSec('${sid}','role',this.value)"><option value="all" ${s.role==='all'?'selected':''}>Everyone</option><option value="ROLE_DEALER" ${s.role==='ROLE_DEALER'?'selected':''}>Dealers Only (B2B)</option><option value="guest" ${s.role==='guest'?'selected':''}>Guests Only</option></select></div>
+        <div class="field"><label>UTM Campaign</label><input value="${escHtml(s.utm || '')}" placeholder="e.g. expo2026" oninput="updSec('${sid}','utm',this.value)" /></div>
+        <div class="field"><label>Start Date</label><input type="date" value="${escHtml(s.startAt || '')}" oninput="updSec('${sid}','startAt',this.value)" /></div>
+        <div class="field"><label>End Date</label><input type="date" value="${escHtml(s.endAt || '')}" oninput="updSec('${sid}','endAt',this.value)" /></div>
+        <label style="font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px"><input type="checkbox" ${s.locked?'checked':''} onchange="updSec('${sid}','locked',this.checked)" /> 🔒 Lock Block</label>
       `;
     }
     document.getElementById('drawerContent').innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:10px">
-        <div><strong style="font-size:14px">${metaOf(s.type).name}</strong><div style="font-size:10.5px;color:var(--muted-fg)">Auto-generated from BlockSchema</div></div>
+        <div><strong style="font-size:14px">${escHtml(metaOf(s.type).name)}</strong><div style="font-size:10.5px;color:var(--muted-fg)">Auto-generated from BlockSchema</div></div>
         <button class="btn" style="height:26px;padding:0 8px" onclick="closeDrawer()">✕</button>
       </div>
       <div class="seg" style="width:100%">
-        <button style="flex:1" class="${tab==='content'?'active':''}" onclick="openDrawer('${s.id}','content')">${t('tab_content')}</button>
-        <button style="flex:1" class="${tab==='style'?'active':''}" onclick="openDrawer('${s.id}','style')">${t('tab_style')}</button>
-        <button style="flex:1" class="${tab==='rules'?'active':''}" onclick="openDrawer('${s.id}','rules')">${t('tab_rules')}</button>
+        <button style="flex:1" class="${tab==='content'?'active':''}" onclick="openDrawer('${sid}','content')">${t('tab_content')}</button>
+        <button style="flex:1" class="${tab==='style'?'active':''}" onclick="openDrawer('${sid}','style')">${t('tab_style')}</button>
+        <button style="flex:1" class="${tab==='rules'?'active':''}" onclick="openDrawer('${sid}','rules')">${t('tab_rules')}</button>
       </div>
       ${body}
       <div style="margin-top:auto;border-top:1px solid var(--border);padding-top:10px"><button class="btn btn-primary" style="width:100%;justify-content:center" onclick="closeDrawer()">${t('done')}</button></div>
@@ -1055,7 +1081,7 @@
   function closeDrawer() { document.getElementById('drawerBg').classList.remove('open'); }
   function updSec(id, k, v) { const s = getSections().find(x => x.id === id); if (s) { s[k] = v; renderAll(); } }
   function updDevice(id, k, v) { const s = getSections().find(x => x.id === id); if (s) { s.devices = s.devices || { d: true, m: true }; s.devices[k] = v; renderAll(); } }
-  function toggleCustomCat(secId, catId) { const s = getSections().find(x => x.id === secId); if (!s) return; pushHistory(); if (s.catIds.includes(catId)) s.catIds = s.catIds.filter(x => x !== catId); else s.catIds.push(catId); renderAll(); openDrawer(secId, 'content'); }
+  function toggleCustomCat(secId, catId) { const s = getSections().find(x => x.id === secId); if (!s) return; pushHistory(); if (!Array.isArray(s.catIds)) s.catIds = []; if (s.catIds.includes(catId)) s.catIds = s.catIds.filter(x => x !== catId); else s.catIds.push(catId); renderAll(); openDrawer(secId, 'content'); }
 
   function openLib(idx) {
     insertAtIndex = idx;
@@ -1074,25 +1100,27 @@
     const secHits = getSections().filter(s => !q || metaOf(s.type).name.toLowerCase().includes(q) || (s.title || '').toLowerCase().includes(q));
     document.getElementById('cmdResults').innerHTML =
       `<div class="lib-group-title">Insert Block</div>` +
-      blockHits.map(b => `<button class="ctx-item" onclick="insertAtIndex=getSections().length;addSec('${b.type}')"><span>+ ${b.name}</span><span style="font-size:10px;color:var(--muted-fg)">${b.group}</span></button>`).join('') +
+      blockHits.map(b => `<button class="ctx-item" onclick="insertAtIndex=getSections().length;addSec('${safeId(b.type)}')"><span>+ ${escHtml(b.name)}</span><span style="font-size:10px;color:var(--muted-fg)">${escHtml(b.group)}</span></button>`).join('') +
       `<div class="lib-group-title">Jump to Section</div>` +
-      secHits.map(s => `<button class="ctx-item" onclick="closeCmdPalette();scrollToSec('${s.id}')"><span>↳ ${metaOf(s.type).name}: ${s.title || ''}</span></button>`).join('');
+      secHits.map(s => `<button class="ctx-item" onclick="closeCmdPalette();scrollToSec('${safeId(s.id)}')"><span>↳ ${escHtml(metaOf(s.type).name)}: ${escHtml(s.title || '')}</span></button>`).join('');
   }
 
   function openRevisionModal() {
-    document.getElementById('revList').innerHTML = revisions.map((r, i) => `<div class="audit-row"><div style="font-size:11.5px"><strong>v${r.v}</strong> · ${r.at} (${r.by}) — <span style="color:var(--muted-fg)">${r.note}</span></div><button class="btn" style="height:26px;font-size:10.5px" onclick="restoreRev(${i})">${t('restore_btn')}</button></div>`).join('');
+    const revs = getRevisions();
+    document.getElementById('revList').innerHTML = revs.map((r, i) => `<div class="audit-row"><div style="font-size:11.5px"><strong>v${r.v}</strong> · ${escHtml(r.at)} (${escHtml(r.by)}) — <span style="color:var(--muted-fg)">${escHtml(r.note)}</span></div><button class="btn" style="height:26px;font-size:10.5px" onclick="restoreRev(${i})">${t('restore_btn')}</button></div>`).join('');
     document.getElementById('jsonArea').value = JSON.stringify({ page: currentPageKey, sections: getSections() }, null, 2);
     document.getElementById('revModal').classList.add('open');
   }
   function closeRevisionModal() { document.getElementById('revModal').classList.remove('open'); }
-  function restoreRev(i) { pushHistory(); setSections(structuredClone(revisions[i].snapshot)); closeRevisionModal(); renderAll(); showToast(`Restored v${revisions[i].v} to draft`); }
+  function restoreRev(i) { const revs = getRevisions(); if (!revs[i]) return; pushHistory(); setSections(structuredClone(revs[i].snapshot)); closeRevisionModal(); renderAll(); showToast(`Restored v${revs[i].v} to draft`); }
   function copyJson() { navigator.clipboard?.writeText(document.getElementById('jsonArea').value); showToast('JSON copied to clipboard'); }
-  function importJson() { try { const parsed = JSON.parse(document.getElementById('jsonArea').value); const arr = Array.isArray(parsed) ? parsed : parsed.sections; if (!Array.isArray(arr)) throw new Error(); pushHistory(); setSections(arr); closeRevisionModal(); renderAll(); showToast('JSON imported!'); } catch { showToast('Invalid JSON'); } }
+  function importJson() { try { const parsed = JSON.parse(document.getElementById('jsonArea').value); const arr = Array.isArray(parsed) ? parsed : parsed.sections; if (!Array.isArray(arr)) throw new Error(); const cleaned = arr.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 100).map((x, i) => ({ ...x, id: safeId(x.id, 'imp' + i + '_'), ...(Array.isArray(x.slides) ? { slides: x.slides.filter(sl => sl && typeof sl === 'object') } : (x.slides !== undefined ? { slides: [] } : {})), ...(Array.isArray(x.catIds) ? { catIds: x.catIds } : (x.catIds !== undefined ? { catIds: [] } : {})) })); pushHistory(); setSections(cleaned); closeRevisionModal(); renderAll(); showToast('JSON imported!'); } catch { showToast('Invalid JSON'); } }
   function publishPage() {
     const { issues } = runAudit(); const errs = issues.filter(i => i.severity === 'err');
     if (errs.length) { openAuditModal(); showToast(`Blocked: ${errs.length} critical audit error(s)!`); return; }
-    revisions.unshift({ v: revisions[0].v + 1, at: 'Just now', by: 'Admin', note: 'Published live', snapshot: structuredClone(getSections()) });
-    showToast(`Published "${currentPageKey}" as v${revisions[0].v}!`);
+    const revs = getRevisions();
+    revs.unshift({ v: revs[0].v + 1, at: 'Just now', by: 'Admin', note: 'Published live', snapshot: structuredClone(getSections()) });
+    showToast(`Published "${currentPageKey}" as v${revs[0].v}!`);
   }
 
   function renderVisualCats() {
@@ -1154,7 +1182,7 @@
 
   function switchPage(key) { currentPageKey = key; historyStack = []; redoStack = []; updateHistoryBtns(); renderAll(); }
   function toggleOutline() { document.getElementById('outlineRail').classList.toggle('collapsed'); }
-  function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2400); }
+  function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); if (toastTimer) clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.classList.remove('show'); toastTimer = null; }, 2400); }
   function renderAll() { renderCanvas(); renderOutline(); updateAuditBadge(); }
 
   document.querySelectorAll('#moduleSeg button').forEach(b => b.addEventListener('click', () => {

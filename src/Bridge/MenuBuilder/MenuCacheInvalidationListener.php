@@ -14,11 +14,15 @@ final readonly class MenuCacheInvalidationListener
 {
     public function __construct(
         private PageBuilderCacheInvalidator $cacheInvalidator,
+        private ?MenuBlock $menuBlock = null,
+        private ?MissingMenuAuditRule $missingMenuAuditRule = null,
     ) {
     }
 
     public function __invoke(MenuSavedEvent $event): void
     {
+        $this->menuBlock?->reset();
+        $this->missingMenuAuditRule?->reset();
         $this->cacheInvalidator->invalidateTags([
             'menu',
             'menu_' . $event->getMenu()->code,

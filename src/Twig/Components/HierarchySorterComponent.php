@@ -55,6 +55,12 @@ final class HierarchySorterComponent
     public function guardReRender(): void
     {
         $this->denyUnlessViewable();
+        if (mb_strlen($this->search) > 100) {
+            $this->search = mb_substr($this->search, 0, 100);
+        }
+        if ($this->parentId !== null && mb_strlen($this->parentId) > 128) {
+            $this->parentId = mb_substr($this->parentId, 0, 128);
+        }
     }
 
     /**
@@ -68,7 +74,7 @@ final class HierarchySorterComponent
         }
 
         $nodes = $this->registry->get($this->provider)->getNodes($this->parentId);
-        $query = mb_strtolower(trim($this->search));
+        $query = mb_strtolower(mb_substr(trim($this->search), 0, 100));
 
         return array_values(array_filter($nodes, function (HierarchyNode $node) use ($query): bool {
             if ($this->onlyVisible && !$node->visible) {
@@ -116,7 +122,8 @@ final class HierarchySorterComponent
     public function drillInto(#[LiveArg] string $nodeId): void
     {
         $this->denyUnlessViewable();
-        $this->parentId = $nodeId;
+        $cleanId = mb_substr(trim($nodeId), 0, 128);
+        $this->parentId = $cleanId !== '' ? $cleanId : null;
         $this->search = '';
     }
 
@@ -124,7 +131,8 @@ final class HierarchySorterComponent
     public function goToParent(#[LiveArg] ?string $parentId = null): void
     {
         $this->denyUnlessViewable();
-        $this->parentId = ($parentId !== null && $parentId !== '') ? $parentId : null;
+        $cleanId = $parentId !== null ? mb_substr(trim($parentId), 0, 128) : '';
+        $this->parentId = $cleanId !== '' ? $cleanId : null;
         $this->search = '';
     }
 
@@ -135,7 +143,7 @@ final class HierarchySorterComponent
     public function reorder(#[LiveArg] array $orderedIds): void
     {
         $this->denyUnlessEditable();
-        if (!$this->registry->has($this->provider)) {
+        if (!$this->registry->has($this->provider) || trim($this->search) !== '' || $this->onlyVisible) {
             return;
         }
 
@@ -242,7 +250,15 @@ final class HierarchySorterComponent
         if ($targetParent === $cleanId) {
             return;
         }
-        $this->registry->get($this->provider)->moveNode($cleanId, $targetParent, max(0, $position));
+        $provider = $this->registry->get($this->provider);
+        if ($targetParent !== null) {
+            foreach ($provider->getBreadcrumbs($targetParent) as $crumb) {
+                if ($crumb->id === $cleanId) {
+                    return;
+                }
+            }
+        }
+        $provider->moveNode($cleanId, $targetParent, max(0, $position));
         $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'move', $targetParent, [$cleanId]));
         $this->flashMessage = 'Item moved.';
     }
@@ -262,12 +278,19 @@ final class HierarchySorterComponent
             return null;
         }
 
-        $scheme = parse_url($trimmed, PHP_URL_SCHEME);
+        $parts = parse_url($trimmed);
+        if (!is_array($parts)) {
+            return null;
+        }
+
+        $scheme = $parts['scheme'] ?? null;
         if (is_string($scheme) && $scheme !== '') {
-            $host = parse_url($trimmed, PHP_URL_HOST);
-            if (!in_array(strtolower($scheme), ['http', 'https'], true) || !is_string($host) || $host === '') {
+            $host = $parts['host'] ?? null;
+            if (preg_match('/\s/', $trimmed) === 1 || !in_array(strtolower($scheme), ['http', 'https'], true) || !is_string($host) || $host === '') {
                 return null;
             }
+        } elseif (str_contains($trimmed, ':')) {
+            return null;
         }
 
         if ($this->imageUrlResolver !== null && $this->imageUrlResolver->resolve($trimmed) === null) {

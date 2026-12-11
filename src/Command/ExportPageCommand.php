@@ -10,6 +10,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(
@@ -31,15 +32,27 @@ final class ExportPageCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $key = PageKey::fromString((string) $input->getArgument('pageKey'));
-        $doc = $this->storage->load($key);
-        if ($doc === null) {
-            $output->writeln(sprintf('<error>Page "%s" not found.</error>', $key->toString()));
+        $errOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
+        $rawKey = trim((string) $input->getArgument('pageKey'));
+        $codePart = trim(explode('::', $rawKey)[0]);
+        if ($rawKey === '' || (preg_match('/^__pb_[a-z0-9_]{1,40}$/', $codePart) !== 1 && PageKey::sanitizeSegment($codePart, '', 64) === '')) {
+            $errOutput->writeln(sprintf('<error>Invalid page key "%s".</error>', $rawKey));
 
             return Command::FAILURE;
         }
 
-        $output->writeln(json_encode($doc->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $key = PageKey::fromString($rawKey);
+        $doc = $this->storage->load($key);
+        if ($doc === null) {
+            $errOutput->writeln(sprintf('<error>Page "%s" not found.</error>', $key->toString()));
+
+            return Command::FAILURE;
+        }
+
+        $output->writeln(
+            json_encode($doc->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            OutputInterface::OUTPUT_RAW,
+        );
 
         return Command::SUCCESS;
     }

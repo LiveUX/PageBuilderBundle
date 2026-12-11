@@ -484,16 +484,17 @@ final class SecurityHardeningTest extends TestCase
         $loader->addPath(dirname(__DIR__, 2) . '/templates', 'LiveUXPageBuilder');
         $twig = new Environment($loader);
         $renderer = new PageRenderer($registry, new DefaultTemplateResolver($twig), $twig);
+        $manager = new PageManager(new InMemoryStorage(), new EventDispatcher());
+        $ext = new PageBuilderExtension($manager, $renderer, new PassThroughImageResolver());
+        $twig->addExtension($ext);
         $pageKey = new PageKey('lcp_test');
         $html = $renderer->renderBlocks($pageKey, [
-            new BlockInstance('ann1', 'core.announcement', 1, true, ['text' => 'Notice']),
+            new BlockInstance('ann1', 'core.announcement', 1, true, ['title' => 'Notice']),
             new BlockInstance('ban_hidden', 'core.image_banner', 1, false, ['desktopImage' => '/hidden.jpg', 'alt' => 'Hidden']),
             new BlockInstance('ban_lcp', 'core.image_banner', 1, true, ['desktopImage' => '/hero.jpg', 'alt' => 'Hero']),
         ]);
         self::assertStringContainsString('fetchpriority="high"', $html);
 
-        $manager = new PageManager(new InMemoryStorage(), new EventDispatcher());
-        $ext = new PageBuilderExtension($manager, $renderer, new PassThroughImageResolver());
         self::assertSame('', $ext->renderHead('missing_page'));
 
         // 4. MediaAndCtaAuditRule detects missing alt, orphan CTA, and duplicate A/B keys

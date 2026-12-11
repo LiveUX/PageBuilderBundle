@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LiveUX\PageBuilderBundle\DependencyInjection\Compiler;
 
 use LiveUX\PageBuilderBundle\Attribute\AsHierarchyProvider;
+use LiveUX\PageBuilderBundle\Contract\HierarchyProviderInterface;
 use LiveUX\PageBuilderBundle\Registry\HierarchyProviderRegistry;
 use ReflectionClass;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
@@ -30,7 +31,7 @@ final class HierarchyProviderPass implements CompilerPassInterface
             if ($definition->isAbstract()) {
                 continue;
             }
-            $class = $definition->getClass();
+            $class = $container->getParameterBag()->resolveValue($definition->getClass() ?? $serviceId);
             if (!is_string($class) || !class_exists($class)) {
                 continue;
             }
@@ -39,6 +40,9 @@ final class HierarchyProviderPass implements CompilerPassInterface
             if ($ref->isAbstract()) {
                 continue;
             }
+            if (!$ref->implementsInterface(HierarchyProviderInterface::class)) {
+                throw new \LogicException(sprintf('Service "%s" (%s) tagged as PageBuilder hierarchy provider must implement %s.', $serviceId, $class, HierarchyProviderInterface::class));
+            }
             $attrs = $ref->getAttributes(AsHierarchyProvider::class);
             if ($attrs === []) {
                 continue;
@@ -46,6 +50,9 @@ final class HierarchyProviderPass implements CompilerPassInterface
 
             /** @var AsHierarchyProvider $attr */
             $attr = $attrs[0]->newInstance();
+            if (preg_match('/^[a-zA-Z0-9._-]+$/', $attr->alias) !== 1) {
+                throw new \LogicException(sprintf('Invalid PageBuilder hierarchy provider alias "%s" on "%s".', $attr->alias, $class));
+            }
             if (isset($serviceMap[$attr->alias])) {
                 throw new \LogicException(sprintf('Duplicate PageBuilder hierarchy provider alias "%s" on "%s".', $attr->alias, $class));
             }

@@ -2,12 +2,31 @@ import { Controller } from '@hotwired/stimulus';
 import { getComponent } from '@symfony/ux-live-component';
 
 export default class extends Controller {
-    static targets = ['grid', 'card', 'bulkShow', 'bulkHide'];
+    static targets = ['card', 'bulkShow', 'bulkHide'];
 
     connect() {
+        this._connected = true;
         this.draggedId = null;
         this.selectedIds = new Set();
         this._pendingAction = Promise.resolve();
+        this.syncSelectionDom();
+        this._onRenderFinished = () => this.syncSelectionDom();
+        getComponent(this.element).then((component) => {
+            if (!this._connected || !this.element.isConnected || typeof component?.on !== 'function') {
+                return;
+            }
+            this._liveComponent = component;
+            component.on('render:finished', this._onRenderFinished);
+        }).catch(() => {});
+    }
+
+    disconnect() {
+        this._connected = false;
+        this.clearSelection();
+        if (this._liveComponent && typeof this._liveComponent.off === 'function' && this._onRenderFinished) {
+            this._liveComponent.off('render:finished', this._onRenderFinished);
+        }
+        this._liveComponent = null;
     }
 
     _callAction(name, params = {}) {
@@ -17,8 +36,10 @@ export default class extends Controller {
             try {
                 const component = await getComponent(this.element);
                 await component.action(name, params);
+                return true;
             } catch (_) {
                 // LiveComponent handles error state
+                return false;
             } finally {
                 if (this.hasBulkShowTarget) this.bulkShowTarget.disabled = false;
                 if (this.hasBulkHideTarget) this.bulkHideTarget.disabled = false;
@@ -30,11 +51,22 @@ export default class extends Controller {
         return this._pendingAction;
     }
 
-    cardTargetDisconnected(el) {
-        const id = el.dataset.nodeId;
-        if (id && this.selectedIds.delete(id)) {
-            this.syncBulkButtons();
-        }
+    syncSelectionDom() {
+        const presentIds = new Set();
+        this.element.querySelectorAll('.pb-vcat-select').forEach((cb) => {
+            const id = cb.dataset.nodeId;
+            if (!id) {
+                return;
+            }
+            presentIds.add(id);
+            cb.checked = this.selectedIds.has(id);
+        });
+        Array.from(this.selectedIds).forEach((id) => {
+            if (!presentIds.has(id)) {
+                this.selectedIds.delete(id);
+            }
+        });
+        this.syncBulkButtons();
     }
 
     syncBulkButtons() {
@@ -56,11 +88,18 @@ export default class extends Controller {
     }
 
     onDragOver(event) {
+        const card = event.currentTarget;
+        if (!this.draggedId || this.draggedId === card.dataset.nodeId || card.dataset.canDrag === '0') {
+            return;
+        }
         event.preventDefault();
-        event.currentTarget.classList.add('pb-drag-over');
+        card.classList.add('pb-drag-over');
     }
 
     onDragLeave(event) {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
+            return;
+        }
         event.currentTarget.classList.remove('pb-drag-over');
     }
 
@@ -68,14 +107,17 @@ export default class extends Controller {
         event.preventDefault();
         const targetCard = event.currentTarget;
         targetCard.classList.remove('pb-drag-over');
+        const draggedId = this.draggedId;
+        this.draggedId = null;
+        this.cardTargets.forEach((el) => el.classList.remove('pb-dragging', 'pb-drag-over'));
         const targetId = targetCard.dataset.nodeId;
 
-        if (!this.draggedId || !targetId || this.draggedId === targetId) {
+        if (!draggedId || !targetId || draggedId === targetId || targetCard.dataset.canDrag === '0') {
             return;
         }
 
         const ids = this.cardTargets.map((el) => el.dataset.nodeId);
-        const fromIdx = ids.indexOf(this.draggedId);
+        const fromIdx = ids.indexOf(draggedId);
         const toIdx = ids.indexOf(targetId);
         if (fromIdx < 0 || toIdx < 0) {
             return;
@@ -89,6 +131,7 @@ export default class extends Controller {
 
     onDragEnd(event) {
         event.currentTarget.classList.remove('pb-dragging');
+        this.cardTargets.forEach((el) => el.classList.remove('pb-dragging', 'pb-drag-over'));
         this.draggedId = null;
     }
 
@@ -106,15 +149,19 @@ export default class extends Controller {
     async bulkShow() {
         if (this.selectedIds.size === 0) return;
         const ids = Array.from(this.selectedIds);
-        await this._callAction('bulkToggleVisibility', { nodeIds: ids, visible: true });
-        this.clearSelection();
+        const ok = await this._callAction('bulkToggleVisibility', { nodeIds: ids, visible: true });
+        if (ok) {
+            this.clearSelection();
+        }
     }
 
     async bulkHide() {
         if (this.selectedIds.size === 0) return;
         const ids = Array.from(this.selectedIds);
-        await this._callAction('bulkToggleVisibility', { nodeIds: ids, visible: false });
-        this.clearSelection();
+        const ok = await this._callAction('bulkToggleVisibility', { nodeIds: ids, visible: false });
+        if (ok) {
+            this.clearSelection();
+        }
     }
 
     clearSelection() {

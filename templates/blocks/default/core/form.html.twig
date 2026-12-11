@@ -8,13 +8,14 @@
 
     {% if is_editor|default(false) and data.actionUrl is empty %}
         <div class="pb-muted">
-            {{ pb_trans('page_builder.form.routes_hint', 'Mount @LiveUXPageBuilderBundle/config/routes_public.php to enable live submissions.') }}
+            {{ pb_trans('page_builder.form.routes_hint', 'Mount @PageBuilderBundle/config/routes_public.php to enable live submissions.') }}
         </div>
     {% endif %}
 
     <form
         class="pb-core-form"
         method="post"
+        data-turbo="false"
         action="{{ data.actionUrl|default('#') }}"
         data-pb-form="{{ is_editor|default(false) ? '0' : '1' }}"
         data-pb-form-name="{{ data.formName }}"

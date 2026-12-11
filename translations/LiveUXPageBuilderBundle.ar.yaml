@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'الجمهور / الدور'
     utm_targeting: 'شرط UTM / الاستعلام'
     form:
-        routes_hint: 'قم بربط @LiveUXPageBuilderBundle/config/routes_public.php لتفعيل الإرسال المباشر.'
+        routes_hint: 'قم بربط @PageBuilderBundle/config/routes_public.php لتفعيل الإرسال المباشر.'
         submit_error: 'تعذر إرسال النموذج. يرجى المحاولة مرة أخرى.'
     ab:
         empty_variant: 'أضف كتلاً لهذا المتغير'
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: 'رابط أو مسار صورة الغلاف:'
     logo_cloud:
         partner_link: 'شعار الشريك'
+    canvas: 'لوحة الصفحة'
+    hero:
+        prev_slide: 'الشريحة السابقة'
+        next_slide: 'الشريحة التالية'
+    announcement:
+        dismiss: 'إغلاق الإعلان'

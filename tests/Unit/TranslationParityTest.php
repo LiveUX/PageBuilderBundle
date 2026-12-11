@@ -33,8 +33,61 @@ final class TranslationParityTest extends TestCase
 
             foreach ($flat as $key => $value) {
                 self::assertNotSame('', trim((string) $value), sprintf('Empty translation for %s:%s', $locale, $key));
+                self::assertSame(
+                    $this->extractPlaceholders($enKeys[$key]),
+                    $this->extractPlaceholders($value),
+                    sprintf('Placeholder mismatch for %s:%s', $locale, $key),
+                );
             }
         }
+    }
+
+    public function testAllReferencedTranslationKeysExistInEnglishCatalog(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $enKeys = $this->flatten(Yaml::parseFile($root . '/translations/LiveUXPageBuilderBundle.en.yaml'));
+
+        $referenced = [];
+        foreach ([$root . '/templates', $root . '/src'] as $scanDir) {
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($scanDir));
+            foreach ($iterator as $file) {
+                if (!$file instanceof \SplFileInfo || !$file->isFile()) {
+                    continue;
+                }
+                if (!in_array($file->getExtension(), ['twig', 'php'], true)) {
+                    continue;
+                }
+                $content = file_get_contents($file->getPathname());
+                if (!is_string($content)) {
+                    continue;
+                }
+                if (preg_match_all("/(?:pb_trans|\\\$this->t)\(\s*'([a-zA-Z0-9_.-]+)'/", $content, $matches) > 0) {
+                    foreach ($matches[1] as $key) {
+                        $referenced[$key] = $file->getFilename();
+                    }
+                }
+            }
+        }
+
+        self::assertNotEmpty($referenced);
+        foreach ($referenced as $key => $sourceFile) {
+            self::assertArrayHasKey($key, $enKeys, sprintf('Translation key "%s" referenced in %s is missing from en.yaml.', $key, $sourceFile));
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extractPlaceholders(string $text): array
+    {
+        if (preg_match_all('/%[a-zA-Z0-9_]+%/', $text, $matches) > 0) {
+            $tokens = array_values(array_unique($matches[0]));
+            sort($tokens);
+
+            return $tokens;
+        }
+
+        return [];
     }
 
     /**

@@ -9,6 +9,7 @@ use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Contract\VisibilityRuleInterface;
 use LiveUX\PageBuilderBundle\Event\BlockInteractionEvent;
 use LiveUX\PageBuilderBundle\Event\PageFormSubmittedEvent;
+use LiveUX\PageBuilderBundle\Experiment\VariantAssigner;
 use LiveUX\PageBuilderBundle\Model\BlockContext;
 use LiveUX\PageBuilderBundle\Model\BlockInstance;
 use LiveUX\PageBuilderBundle\Model\PageKey;
@@ -71,12 +72,13 @@ final class PublicInteractionController
         if ($pageKey->isInternal()) {
             return $this->formResponse($request, false, 'Form block not found.', [], 404);
         }
-        $block = $this->findFormBlock($pageKey, $blockId);
+        $block = $this->findFormBlock($pageKey, $blockId, $request);
         if ($block === null) {
             return $this->formResponse($request, false, 'Form block not found.', [], 404);
         }
 
-        $successMsg = trim((string) ($block->data['successMessage'] ?? '')) ?: 'Thank you! Your message has been received.';
+        $rawSuccess = $block->data['successMessage'] ?? null;
+        $successMsg = (is_scalar($rawSuccess) ? trim((string) $rawSuccess) : '') ?: 'Thank you! Your message has been received.';
         $hpRaw = $post['_pb_hp'] ?? '';
         if (!is_scalar($hpRaw) || trim((string) $hpRaw) !== '') {
             // Silently swallow bot honeypot fills without dispatching the event.
@@ -95,7 +97,8 @@ final class PublicInteractionController
             return $this->formResponse($request, false, 'Please fix the highlighted fields.', $errors, 422);
         }
 
-        $formName = FormBlock::sanitizeName((string) ($block->data['formName'] ?? 'contact'), 'contact');
+        $rawFormName = $block->data['formName'] ?? null;
+        $formName = FormBlock::sanitizeName(is_scalar($rawFormName) ? (string) $rawFormName : 'contact', 'contact');
         $event = new PageFormSubmittedEvent($pageKey, $block->id, $formName, $values);
         $this->eventDispatcher->dispatch($event);
 
@@ -117,31 +120,32 @@ final class PublicInteractionController
     public function trackInteraction(Request $request): Response
     {
         if (!$this->trackingEnabled || !$this->consumeRateLimit($this->trackLimiter, $request)) {
-            return new Response('', Response::HTTP_NO_CONTENT);
+            return $this->noContentResponse();
         }
 
         $rawBody = $request->getContent();
         if ($rawBody === '' || strlen($rawBody) > self::MAX_TRACK_BYTES) {
-            return new Response('', Response::HTTP_NO_CONTENT);
+            return $this->noContentResponse();
         }
 
-        $payload = json_decode($rawBody, true);
+        $payload = json_decode($rawBody, true, 8);
         if (!is_array($payload)) {
-            return new Response('', Response::HTTP_NO_CONTENT);
+            return $this->noContentResponse();
         }
 
         $blockId = $this->cleanToken($payload['blockId'] ?? null, 64);
         $blockType = $this->cleanToken($payload['blockType'] ?? null, 80);
         if ($blockId === '' || $blockType === '') {
-            return new Response('', Response::HTTP_NO_CONTENT);
+            return $this->noContentResponse();
         }
 
-        $pageKeyStr = $this->cleanText($payload['pageKey'] ?? null, 180);
+        $pageKeyStr = $this->cleanText($payload['pageKey'] ?? null, 200);
         if ($pageKeyStr !== '') {
             $parsedKey = PageKey::fromString($pageKeyStr);
             if ($parsedKey->isInternal() || str_contains(strtolower($pageKeyStr), '__pb_')) {
-                return new Response('', Response::HTTP_NO_CONTENT);
+                return $this->noContentResponse();
             }
+            $pageKeyStr = $parsedKey->toString();
         }
 
         $variant = is_string($payload['variant'] ?? null) ? $payload['variant'] : '';
@@ -158,7 +162,7 @@ final class PublicInteractionController
         );
         $this->eventDispatcher->dispatch($event);
 
-        return new Response('', Response::HTTP_NO_CONTENT);
+        return $this->noContentResponse();
     }
 
     /**
@@ -180,7 +184,7 @@ final class PublicInteractionController
             $raw = $post[$name] ?? '';
             $rawStr = is_scalar($raw) ? str_replace("\0", '', (string) $raw) : '';
             if ($field['type'] !== 'textarea') {
-                $rawStr = (string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $rawStr);
+                $rawStr = (string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $rawStr);
             }
             $val = mb_substr(trim($rawStr), 0, self::MAX_FIELD_CHARS);
             $values[$name] = $val;
@@ -200,7 +204,7 @@ final class PublicInteractionController
         return [$values, $errors];
     }
 
-    private function findFormBlock(PageKey $pageKey, string $blockId): ?BlockInstance
+    private function findFormBlock(PageKey $pageKey, string $blockId, Request $request): ?BlockInstance
     {
         $doc = $this->pageManager->load($pageKey);
         if ($doc === null) {
@@ -210,13 +214,13 @@ final class PublicInteractionController
         $isPreview = $this->previewContext !== null && $this->previewContext->isPreview($pageKey);
         $blocks = $isPreview ? $doc->draftBlocks : ($doc->effectivePublishedBlocks() ?? []);
 
-        return $this->searchBlocks($pageKey, $blocks, $blockId, $isPreview);
+        return $this->searchBlocks($pageKey, $blocks, $blockId, $isPreview, $request);
     }
 
     /**
      * @param list<BlockInstance> $blocks
      */
-    private function searchBlocks(PageKey $pageKey, array $blocks, string $blockId, bool $isPreview, int $depth = 0): ?BlockInstance
+    private function searchBlocks(PageKey $pageKey, array $blocks, string $blockId, bool $isPreview, Request $request, int $depth = 0): ?BlockInstance
     {
         foreach (array_values($blocks) as $pos => $block) {
             if (!$block->active || !$this->isBlockSubmittable($pageKey, $block, $pos, $depth, $isPreview)) {
@@ -226,12 +230,12 @@ final class PublicInteractionController
                 return $block;
             }
             if ($depth < $this->maxSlotDepth) {
-                $allowedSlots = $this->resolveActiveSlotNames($block);
+                $allowedSlots = $this->resolveActiveSlotNames($block, $request);
                 foreach ($block->slots as $slotName => $children) {
                     if ($allowedSlots !== null && !in_array($slotName, $allowedSlots, true)) {
                         continue;
                     }
-                    $found = $this->searchBlocks($pageKey, $children, $blockId, $isPreview, $depth + 1);
+                    $found = $this->searchBlocks($pageKey, $children, $blockId, $isPreview, $request, $depth + 1);
                     if ($found !== null) {
                         return $found;
                     }
@@ -245,21 +249,44 @@ final class PublicInteractionController
     /**
      * @return list<string>|null
      */
-    private function resolveActiveSlotNames(BlockInstance $block): ?array
+    private function resolveActiveSlotNames(BlockInstance $block, Request $request): ?array
     {
         if ($block->type === 'core.ab_test') {
             $forced = in_array($block->data['forceVariant'] ?? null, ['a', 'b'], true)
                 ? (string) $block->data['forceVariant']
                 : null;
+            if ($forced !== null) {
+                return [$forced];
+            }
 
-            return $forced !== null ? [$forced] : null;
+            $rawKey = is_scalar($block->data['experimentKey'] ?? null) ? trim((string) $block->data['experimentKey']) : '';
+            $cookieName = VariantAssigner::COOKIE_PREFIX . VariantAssigner::sanitizeKey($rawKey !== '' ? $rawKey : 'exp_' . $block->id);
+            $cookies = $request->cookies->all();
+            $sticky = $cookies[$cookieName] ?? null;
+            if ($sticky === 'a' || $sticky === 'b') {
+                return [$sticky];
+            }
+
+            $split = is_numeric($block->data['splitPercent'] ?? null) ? (int) $block->data['splitPercent'] : 50;
+            if ($split <= 0) {
+                return ['a'];
+            }
+            if ($split >= 100) {
+                return ['b'];
+            }
+
+            return ['a', 'b'];
         }
 
-        if ($this->blockRegistry !== null && $this->blockRegistry->has($block->type)) {
-            $handler = $this->blockRegistry->get($block->type);
-            if ($handler instanceof SlotContainerInterface) {
-                return array_keys($handler->getSlotDefinitions($block));
+        if ($this->blockRegistry !== null) {
+            if (!$this->blockRegistry->has($block->type)) {
+                return [];
             }
+            $handler = $this->blockRegistry->get($block->type);
+
+            return $handler instanceof SlotContainerInterface
+                ? array_keys($handler->getSlotDefinitions($block))
+                : [];
         }
 
         return null;
@@ -301,6 +328,14 @@ final class PublicInteractionController
         return true;
     }
 
+    private function noContentResponse(): Response
+    {
+        return new Response('', Response::HTTP_NO_CONTENT, [
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     /**
      * @param array<string, string> $errors
      */
@@ -312,7 +347,10 @@ final class PublicInteractionController
                 'ok' => $ok,
                 'message' => $message,
                 'errors' => $errors,
-            ], $status);
+            ], $status, [
+                'Cache-Control' => 'no-store, private',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
         }
 
         $referer = (string) $request->headers->get('Referer', '/');
@@ -333,7 +371,7 @@ final class PublicInteractionController
         }
 
         $parts = parse_url($trimmed);
-        if (is_array($parts) && ($parts['host'] ?? null) === $request->getHost()) {
+        if (is_array($parts) && is_string($parts['host'] ?? null) && strcasecmp($parts['host'], $request->getHost()) === 0) {
             $path = is_string($parts['path'] ?? null) ? $parts['path'] : '/';
             if (!str_starts_with($path, '/') || str_starts_with($path, '//')) {
                 return '/';

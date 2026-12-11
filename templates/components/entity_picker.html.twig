@@ -28,23 +28,23 @@
         role="combobox"
         aria-autocomplete="list"
         aria-expanded="{{ hasQuery ? 'true' : 'false' }}"
-        aria-controls="{{ listId }}"
+        {% if hasQuery %}aria-controls="{{ listId }}"{% endif %}
         data-liveux--page-builder--entity-picker-target="input"
         data-action="input->liveux--page-builder--entity-picker#onInput keydown->liveux--page-builder--entity-picker#onKeydown"
         data-model="debounce(250)|query"
         value="{{ query }}"
         placeholder="{{ pb_trans('page_builder.picker.search', 'Search…') }}"
         autocomplete="off"
-        aria-label="{{ pb_trans('page_builder.picker.search', 'Search…') }}"
     />
 
     {% if hasQuery %}
-        <div id="{{ listId }}" class="pb-picker-results" role="listbox">
+        <div id="{{ listId }}" class="pb-picker-results" role="listbox" aria-label="{{ pb_trans('page_builder.picker.search', 'Search…') }}">
             {% for row in this.results %}
                 <button
                     type="button"
                     id="{{ listId }}-opt-{{ loop.index0 }}"
                     role="option"
+                    tabindex="-1"
                     aria-selected="false"
                     class="pb-picker-option"
                     data-liveux--page-builder--entity-picker-target="option"

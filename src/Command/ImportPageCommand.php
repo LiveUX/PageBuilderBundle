@@ -39,6 +39,7 @@ final class ImportPageCommand extends Command
     {
         $this
             ->addArgument('file', InputArgument::REQUIRED, 'Path to JSON file')
+            ->addOption('key', null, InputOption::VALUE_REQUIRED, 'Target page key (overrides JSON "key"/"page"; required for raw block lists)')
             ->addOption('publish', null, InputOption::VALUE_NONE, 'Publish immediately after importing')
             ->addOption('force', null, InputOption::VALUE_NONE, 'Publish even if critical audit errors are detected');
     }
@@ -73,18 +74,43 @@ final class ImportPageCommand extends Command
             return Command::FAILURE;
         }
 
-        $rawKey = !array_is_list($decoded) && is_string($decoded['key'] ?? null) && trim($decoded['key']) !== ''
-            ? $decoded['key']
-            : (!array_is_list($decoded) && is_string($decoded['page'] ?? null) && trim($decoded['page']) !== '' ? $decoded['page'] : 'home');
+        $keyOption = $input->getOption('key');
+        if (is_string($keyOption) && trim($keyOption) !== '') {
+            $rawKey = trim($keyOption);
+        } elseif (!array_is_list($decoded) && is_string($decoded['key'] ?? null) && trim($decoded['key']) !== '') {
+            $rawKey = trim($decoded['key']);
+        } elseif (!array_is_list($decoded) && is_string($decoded['page'] ?? null) && trim($decoded['page']) !== '') {
+            $rawKey = trim($decoded['page']);
+        } else {
+            $io->error('Missing target page key. Provide a "key"/"page" field in the JSON or pass --key=<pageKey>.');
+
+            return Command::FAILURE;
+        }
+
+        $codePart = trim(explode('::', $rawKey)[0]);
+        if (preg_match('/^__pb_[a-z0-9_]{1,40}$/', $codePart) !== 1 && PageKey::sanitizeSegment($codePart, '', 64) === '') {
+            $io->error(sprintf('Invalid page key "%s": code segment must contain alphanumeric ASCII characters.', $rawKey));
+
+            return Command::FAILURE;
+        }
+
         $key = PageKey::fromString($rawKey);
         if ($key->isInternal()) {
             $io->error('Cannot import directly into a reserved internal PageBuilder key.');
 
             return Command::FAILURE;
         }
-        $rawBlocks = array_is_list($decoded)
-            ? $decoded
-            : (is_array($decoded['draftBlocks'] ?? null) ? $decoded['draftBlocks'] : (is_array($decoded['blocks'] ?? null) ? $decoded['blocks'] : []));
+        if (array_is_list($decoded)) {
+            $rawBlocks = $decoded;
+        } elseif (is_array($decoded['draftBlocks'] ?? null)) {
+            $rawBlocks = $decoded['draftBlocks'];
+        } elseif (is_array($decoded['blocks'] ?? null)) {
+            $rawBlocks = $decoded['blocks'];
+        } else {
+            $io->error('Invalid JSON structure: expected a block list or page document with "draftBlocks" or "blocks".');
+
+            return Command::FAILURE;
+        }
         if (count($rawBlocks) > 500) {
             $io->error('Import file exceeds the 500 top-level block safety limit.');
 

@@ -140,12 +140,10 @@ return static function (ContainerConfigurator $container): void {
     $services->set(BasicMediaPicker::class);
     $services->alias(MediaPickerInterface::class, BasicMediaPicker::class);
 
-    $services->set(ScheduleVisibilityRule::class)
-        ->tag('liveux_page_builder.visibility_rule');
+    $services->set(ScheduleVisibilityRule::class);
     $services->set(AudienceVisibilityRule::class)
         ->arg('$authChecker', service('security.authorization_checker')->nullOnInvalid())
-        ->arg('$requestStack', service('request_stack')->nullOnInvalid())
-        ->tag('liveux_page_builder.visibility_rule');
+        ->arg('$requestStack', service('request_stack')->nullOnInvalid());
 
     $services->set(PageRenderer::class)
         ->arg('$visibilityRules', tagged_iterator('liveux_page_builder.visibility_rule'))
@@ -154,12 +152,9 @@ return static function (ContainerConfigurator $container): void {
         ->arg('$cache', service('cache.app')->nullOnInvalid())
         ->arg('$ui', service(UiTranslator::class)->nullOnInvalid());
 
-    $services->set(ScheduleAndVisibilityAuditRule::class)
-        ->tag('liveux_page_builder.audit_rule', ['priority' => 50]);
-    $services->set(BlockIntegrityAuditRule::class)
-        ->tag('liveux_page_builder.audit_rule', ['priority' => 40]);
-    $services->set(MediaAndCtaAuditRule::class)
-        ->tag('liveux_page_builder.audit_rule', ['priority' => 30]);
+    $services->set(ScheduleAndVisibilityAuditRule::class);
+    $services->set(BlockIntegrityAuditRule::class);
+    $services->set(MediaAndCtaAuditRule::class);
 
     $services->set(PageAuditor::class)
         ->arg('$rules', tagged_iterator('liveux_page_builder.audit_rule'));
@@ -179,7 +174,8 @@ return static function (ContainerConfigurator $container): void {
     $services->set(SpacerBlock::class);
     $services->set(FormBlock::class)
         ->arg('$urlGenerator', service('router')->nullOnInvalid())
-        ->arg('$csrfTokenManager', service('security.csrf.token_manager')->nullOnInvalid());
+        ->arg('$csrfTokenManager', service('security.csrf.token_manager')->nullOnInvalid())
+        ->arg('$requestStack', service('request_stack')->nullOnInvalid());
     $services->set(AbTestBlock::class);
     $services->set(RawHtmlBlock::class)
         ->arg('$allowRawHtml', param('liveux_page_builder.security.allow_raw_html'));

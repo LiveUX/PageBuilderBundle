@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'ターゲット / ロール'
     utm_targeting: 'UTM / クエリ条件'
     form:
-        routes_hint: '送信を有効にするには @LiveUXPageBuilderBundle/config/routes_public.php を設定してください。'
+        routes_hint: '送信を有効にするには @PageBuilderBundle/config/routes_public.php を設定してください。'
         submit_error: 送信できませんでした。もう一度お試しください。
     ab:
         empty_variant: このバリアントにブロックを追加
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: 'カバー画像のURLまたはパス:'
     logo_cloud:
         partner_link: パートナーロゴ
+    canvas: 'ページキャンバス'
+    hero:
+        prev_slide: '前のスライド'
+        next_slide: '次のスライド'
+    announcement:
+        dismiss: 'お知らせを閉じる'

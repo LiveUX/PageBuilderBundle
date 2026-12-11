@@ -1,0 +1,57 @@
+{
+    "name": "@liveux/page-builder-bundle",
+    "version": "0.1.2",
+    "description": "Symfony UX PageBuilderBundle Stimulus controllers, storefront runtime, and stylesheets (AssetMapper & Webpack Encore compatible).",
+    "license": "MIT",
+    "private": true,
+    "type": "module",
+    "main": "frontend/page-builder-frontend.js",
+    "sideEffects": [
+        "./frontend/page-builder-frontend.js",
+        "./styles/*.css"
+    ],
+    "exports": {
+        ".": "./frontend/page-builder-frontend.js",
+        "./package.json": "./package.json",
+        "./frontend": "./frontend/page-builder-frontend.js",
+        "./frontend/page-builder-frontend.js": "./frontend/page-builder-frontend.js",
+        "./controllers/canvas_controller.js": "./controllers/canvas_controller.js",
+        "./controllers/entity_picker_controller.js": "./controllers/entity_picker_controller.js",
+        "./controllers/hierarchy_sorter_controller.js": "./controllers/hierarchy_sorter_controller.js",
+        "./styles/page-builder.css": "./styles/page-builder.css",
+        "./styles/page-builder-frontend.css": "./styles/page-builder-frontend.css",
+        "./images/*": "./images/*"
+    },
+    "peerDependencies": {
+        "@hotwired/stimulus": "^3.0.0",
+        "@symfony/ux-live-component": "^2.20.0 || ^3.0.0"
+    },
+    "symfony": {
+        "controllers": {
+            "canvas": {
+                "main": "controllers/canvas_controller.js",
+                "name": "liveux--page-builder--canvas",
+                "webpackMode": "eager",
+                "fetch": "eager",
+                "enabled": true
+            },
+            "entity-picker": {
+                "main": "controllers/entity_picker_controller.js",
+                "name": "liveux--page-builder--entity-picker",
+                "webpackMode": "eager",
+                "fetch": "eager",
+                "enabled": true
+            },
+            "hierarchy-sorter": {
+                "main": "controllers/hierarchy_sorter_controller.js",
+                "name": "liveux--page-builder--hierarchy-sorter",
+                "webpackMode": "eager",
+                "fetch": "eager",
+                "enabled": true
+            }
+        },
+        "importmap": {
+            "@hotwired/stimulus": "^3.0.0"
+        }
+    }
+}

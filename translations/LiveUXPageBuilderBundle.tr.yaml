@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'Hedef Kitle / Rol'
     utm_targeting: 'UTM / Sorgu Koşulu'
     form:
-        routes_hint: 'Canlı gönderimleri etkinleştirmek için @LiveUXPageBuilderBundle/config/routes_public.php rotasını bağlayın.'
+        routes_hint: 'Canlı gönderimleri etkinleştirmek için @PageBuilderBundle/config/routes_public.php rotasını bağlayın.'
         submit_error: 'Form gönderilemedi. Lütfen tekrar deneyin.'
     ab:
         empty_variant: 'Bu varyant için blok ekleyin'
@@ -189,3 +189,9 @@ page_builder:
         core_logo_cloud: 'İsteğe bağlı bağlantılı ve gri-renkli geçişli iş ortağı veya referans logoları.'
         core_form: 'CSRF ve honeypot korumalı, özelleştirilebilir iletişim/form bloğu.'
         core_ab_test: 'Ziyaretçileri kalıcı Varyant A ve Varyant B slotlarına bölen tıklama takipli deney bloğu.'
+    canvas: 'Sayfa Tuvali'
+    hero:
+        prev_slide: 'Önceki slayt'
+        next_slide: 'Sonraki slayt'
+    announcement:
+        dismiss: 'Duyuruyu kapat'

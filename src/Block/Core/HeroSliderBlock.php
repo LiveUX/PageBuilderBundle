@@ -6,7 +6,9 @@ namespace LiveUX\PageBuilderBundle\Block\Core;
 
 use LiveUX\PageBuilderBundle\Attribute\AsPageBlock;
 use LiveUX\PageBuilderBundle\Block\AbstractPageBlock;
+use LiveUX\PageBuilderBundle\Contract\ImageUrlResolverInterface;
 use LiveUX\PageBuilderBundle\Model\BlockContext;
+use LiveUX\PageBuilderBundle\Renderer\PassThroughImageResolver;
 use LiveUX\PageBuilderBundle\Schema\BlockSchema;
 use LiveUX\PageBuilderBundle\Schema\FieldDefinition;
 use LiveUX\PageBuilderBundle\Schema\FieldType;
@@ -23,9 +25,13 @@ use LiveUX\PageBuilderBundle\Security\LinkValidator;
 )]
 final class HeroSliderBlock extends AbstractPageBlock
 {
+    private readonly ImageUrlResolverInterface $imageUrlResolver;
+
     public function __construct(
         private readonly LinkValidator $linkValidator = new LinkValidator(),
+        ?ImageUrlResolverInterface $imageUrlResolver = null,
     ) {
+        $this->imageUrlResolver = $imageUrlResolver ?? new PassThroughImageResolver();
     }
 
     public function getSchema(): BlockSchema
@@ -76,32 +82,47 @@ final class HeroSliderBlock extends AbstractPageBlock
         $data['transition'] = in_array($transition, ['fade', 'slide'], true) ? $transition : 'fade';
         $data['intervalMs'] = max(2000, min(15000, (int) ($data['intervalMs'] ?? 5000)));
 
-        $sanitizedSlides = [];
-        if (is_array($data['slides'] ?? null)) {
-            foreach (array_slice($data['slides'], 0, 20) as $slide) {
-                if (!is_array($slide)) {
-                    continue;
-                }
-                $entry = [
-                    'desktopImage' => is_scalar($slide['desktopImage'] ?? null) ? trim((string) $slide['desktopImage']) : '',
-                    'mobileImage' => is_scalar($slide['mobileImage'] ?? null) ? trim((string) $slide['mobileImage']) : '',
-                    'badge' => is_scalar($slide['badge'] ?? null) ? trim((string) $slide['badge']) : '',
-                    'title' => is_scalar($slide['title'] ?? null) ? trim((string) $slide['title']) : '',
-                    'subtitle' => is_scalar($slide['subtitle'] ?? null) ? trim((string) $slide['subtitle']) : '',
-                    'ctaLabel' => is_scalar($slide['ctaLabel'] ?? null) ? trim((string) $slide['ctaLabel']) : '',
-                    'ctaUrl' => $this->linkValidator->sanitize(is_string($slide['ctaUrl'] ?? null) ? $slide['ctaUrl'] : null),
-                    'alt' => is_scalar($slide['alt'] ?? null) ? trim((string) $slide['alt']) : '',
-                    'active' => ($slide['active'] ?? true) !== false && ($slide['active'] ?? true) !== '0' && ($slide['active'] ?? true) !== 0,
-                ];
-                if (!$context->isEditor && !$this->slideHasContent($entry)) {
-                    continue;
-                }
-                $sanitizedSlides[] = $entry;
-            }
-        }
-        $data['slides'] = $sanitizedSlides;
+        $data['slides'] = $this->normalizeSlides($data['slides'] ?? null, $context->isEditor);
 
         return $data;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function normalizeSlides(mixed $rawSlides, bool $isEditor): array
+    {
+        if (!is_array($rawSlides)) {
+            return [];
+        }
+
+        $sanitizedSlides = [];
+        foreach (array_slice($rawSlides, 0, 20) as $slide) {
+            if (!is_array($slide)) {
+                continue;
+            }
+            $desktopRaw = is_scalar($slide['desktopImage'] ?? null) ? trim((string) $slide['desktopImage']) : '';
+            $mobileRaw = is_scalar($slide['mobileImage'] ?? null) ? trim((string) $slide['mobileImage']) : '';
+            $entry = [
+                'desktopImage' => $desktopRaw,
+                'mobileImage' => $mobileRaw,
+                'desktopUrl' => $desktopRaw !== '' ? $this->imageUrlResolver->resolve($desktopRaw, 'hero') : null,
+                'mobileUrl' => $mobileRaw !== '' ? $this->imageUrlResolver->resolve($mobileRaw, 'hero') : null,
+                'badge' => is_scalar($slide['badge'] ?? null) ? trim((string) $slide['badge']) : '',
+                'title' => is_scalar($slide['title'] ?? null) ? trim((string) $slide['title']) : '',
+                'subtitle' => is_scalar($slide['subtitle'] ?? null) ? trim((string) $slide['subtitle']) : '',
+                'ctaLabel' => is_scalar($slide['ctaLabel'] ?? null) ? trim((string) $slide['ctaLabel']) : '',
+                'ctaUrl' => $this->linkValidator->sanitize(is_string($slide['ctaUrl'] ?? null) ? $slide['ctaUrl'] : null),
+                'alt' => is_scalar($slide['alt'] ?? null) ? trim((string) $slide['alt']) : '',
+                'active' => filter_var($slide['active'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true,
+            ];
+            if (!$isEditor && !$this->slideHasContent($entry)) {
+                continue;
+            }
+            $sanitizedSlides[] = $entry;
+        }
+
+        return $sanitizedSlides;
     }
 
     public function shouldRender(BlockContext $context, array $resolvedData): bool
@@ -127,10 +148,10 @@ final class HeroSliderBlock extends AbstractPageBlock
      */
     private function slideHasContent(array $slide): bool
     {
-        return ($slide['desktopImage'] ?? '') !== ''
-            || ($slide['mobileImage'] ?? '') !== ''
+        return (is_string($slide['desktopUrl'] ?? null) && $slide['desktopUrl'] !== '')
+            || (is_string($slide['mobileUrl'] ?? null) && $slide['mobileUrl'] !== '')
             || ($slide['title'] ?? '') !== ''
             || ($slide['subtitle'] ?? '') !== ''
-            || ($slide['ctaLabel'] ?? '') !== '';
+            || (($slide['ctaLabel'] ?? '') !== '' && ($slide['ctaUrl'] ?? '') !== '');
     }
 }

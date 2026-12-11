@@ -101,7 +101,8 @@
         {% endfor %}
     {% endif %}
 
-    {% set requested_tab = request is defined and request ? request.query.get('liveux_tab') : null %}
+    {% set requested_tab_raw = request is defined and request ? (request.query.all['liveux_tab'] ?? null) : null %}
+    {% set requested_tab = requested_tab_raw is same as(null) or requested_tab_raw is iterable ? null : requested_tab_raw %}
 
     <h2>LiveUX Ecosystem ({{ active_panels|length }} {{ active_panels|length == 1 ? 'bundle' : 'bundles' }})</h2>
 

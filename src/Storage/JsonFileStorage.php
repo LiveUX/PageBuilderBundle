@@ -182,14 +182,69 @@ final class JsonFileStorage implements PageStorageInterface
     }
 
     /**
+     * Loads a single revision by ID without hydrating blocks for non-matching revisions.
+     *
+     * @throws Exception
+     */
+    public function findRevision(PageKey $key, string $revisionId): ?Revision
+    {
+        $file = $this->revisionFilePath($key);
+        if (!is_file($file)) {
+            return null;
+        }
+
+        return $this->withPageLock($key, function () use ($file, $key, $revisionId): ?Revision {
+            if (!is_file($file)) {
+                return null;
+            }
+            $rawJson = @file_get_contents($file);
+            if (!is_string($rawJson)) {
+                return null;
+            }
+            $decoded = json_decode($rawJson, true);
+            if (!is_array($decoded)) {
+                return null;
+            }
+
+            foreach ($decoded as $row) {
+                if (!is_array($row) || (string) ($row['id'] ?? '') !== $revisionId) {
+                    continue;
+                }
+                $blocks = [];
+                foreach (is_array($row['blocks'] ?? null) ? $row['blocks'] : [] as $bRaw) {
+                    if (is_array($bRaw)) {
+                        $blocks[] = BlockInstance::fromArray($bRaw);
+                    }
+                }
+                try {
+                    $createdAt = new DateTimeImmutable((string) ($row['createdAt'] ?? 'now'));
+                } catch (\Throwable) {
+                    $createdAt = new DateTimeImmutable();
+                }
+
+                return new Revision(
+                    id: $revisionId,
+                    pageKey: $key,
+                    version: (int) ($row['version'] ?? 1),
+                    blocks: $blocks,
+                    createdAt: $createdAt,
+                    createdBy: is_string($row['createdBy'] ?? null) ? $row['createdBy'] : null,
+                    note: (string) ($row['note'] ?? ''),
+                );
+            }
+
+            return null;
+        }, false);
+    }
+
+    /**
      * @throws Exception
      */
     public function restoreRevision(PageKey $key, string $revisionId, ?string $restoredBy = null, ?int $expectedVersion = null): PageDocument
     {
-        foreach ($this->listRevisions($key, 100) as $rev) {
-            if ($rev->id === $revisionId) {
-                return $this->saveDraft($key, $rev->blocks, $expectedVersion, $restoredBy);
-            }
+        $rev = $this->findRevision($key, $revisionId);
+        if ($rev !== null) {
+            return $this->saveDraft($key, $rev->blocks, $expectedVersion, $restoredBy);
         }
 
         throw new PageBuilderException(sprintf('Revision "%s" not found for page "%s".', $revisionId, $key->toString()));
@@ -210,7 +265,7 @@ final class JsonFileStorage implements PageStorageInterface
             if (!str_ends_with($file, '.json')) {
                 continue;
             }
-            $decoded = $this->readLockedJsonFile($pagesDir . '/' . $file);
+            $decoded = $this->readLockedPageFile($pagesDir . '/' . $file, basename($file, '.json'));
             if (is_array($decoded) && is_string($decoded['key'] ?? null)) {
                 $keys[] = PageKey::fromString($decoded['key']);
             }
@@ -241,7 +296,7 @@ final class JsonFileStorage implements PageStorageInterface
             if (!str_ends_with($file, '.json')) {
                 continue;
             }
-            $decoded = $this->readLockedJsonFile($pagesDir . '/' . $file);
+            $decoded = $this->readLockedPageFile($pagesDir . '/' . $file, basename($file, '.json'));
             if (!is_array($decoded) || !is_string($decoded['key'] ?? null)) {
                 continue;
             }
@@ -293,7 +348,7 @@ final class JsonFileStorage implements PageStorageInterface
     private function withPageLock(PageKey $key, callable $callback, bool $exclusive): mixed
     {
         $lockDir = $this->storageDir . '/locks';
-        if (!is_dir($lockDir) && !@mkdir($lockDir, 0775, true) && !is_dir($lockDir)) {
+        if (!is_dir($lockDir) && !@mkdir($lockDir, 0750, true) && !is_dir($lockDir)) {
             if ($exclusive) {
                 throw new PageBuilderException(sprintf('Unable to create lock directory "%s".', $lockDir));
             }
@@ -327,18 +382,21 @@ final class JsonFileStorage implements PageStorageInterface
     }
 
     /**
+     * Reads a page JSON file under the same per-page lock file used by withPageLock()
+     * so concurrent writers never expose a half-written or truncated document.
+     *
      * @return array<mixed>|null
      */
-    private function readLockedJsonFile(string $path): ?array
+    private function readLockedPageFile(string $path, string $hash): ?array
     {
-        $fp = @fopen($path, 'rb');
-        if ($fp === false) {
-            return null;
+        $lockDir = $this->storageDir . '/locks';
+        $lockFp = is_dir($lockDir) ? @fopen($lockDir . '/' . $hash . '.lock', 'c') : false;
+        if ($lockFp !== false) {
+            flock($lockFp, LOCK_SH);
         }
 
         try {
-            flock($fp, LOCK_SH);
-            $raw = stream_get_contents($fp);
+            $raw = @file_get_contents($path);
             if (!is_string($raw) || $raw === '') {
                 return null;
             }
@@ -346,8 +404,10 @@ final class JsonFileStorage implements PageStorageInterface
 
             return is_array($decoded) ? $decoded : null;
         } finally {
-            flock($fp, LOCK_UN);
-            fclose($fp);
+            if ($lockFp !== false) {
+                flock($lockFp, LOCK_UN);
+                fclose($lockFp);
+            }
         }
     }
 
@@ -408,16 +468,41 @@ final class JsonFileStorage implements PageStorageInterface
         $encoded = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $tmp = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
         if (file_put_contents($tmp, $encoded, LOCK_EX) === false) {
+            @unlink($tmp);
+
             throw new PageBuilderException(sprintf('Unable to write temporary file "%s".', $tmp));
         }
         @chmod($tmp, 0640);
 
         if (!@rename($tmp, $path)) {
             @unlink($tmp);
-            if (file_put_contents($path, $encoded, LOCK_EX) === false) {
+            $this->writeLockedFallback($path, $encoded);
+            @chmod($path, 0640);
+        }
+    }
+
+    /**
+     * Acquires LOCK_EX before truncating the target file (avoids O_TRUNC race in file_put_contents).
+     */
+    private function writeLockedFallback(string $path, string $encoded): void
+    {
+        $fp = @fopen($path, 'c+b');
+        if ($fp === false) {
+            throw new PageBuilderException(sprintf('Unable to write storage file "%s".', $path));
+        }
+
+        try {
+            if (!flock($fp, LOCK_EX) || !ftruncate($fp, 0) || !rewind($fp)) {
                 throw new PageBuilderException(sprintf('Unable to write storage file "%s".', $path));
             }
-            @chmod($path, 0640);
+            $written = fwrite($fp, $encoded);
+            if ($written === false || $written !== strlen($encoded)) {
+                throw new PageBuilderException(sprintf('Unable to write storage file "%s".', $path));
+            }
+            fflush($fp);
+        } finally {
+            flock($fp, LOCK_UN);
+            fclose($fp);
         }
     }
 }

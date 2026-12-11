@@ -9,12 +9,24 @@ final readonly class PageKey
     /** Reserved document holding the reusable "Saved Sections" library. */
     public const string SECTIONS_CODE = '__pb_sections';
 
+    public string $code;
+    public string $locale;
+    public string $theme;
+    public string $channel;
+
     public function __construct(
-        public string $code,
-        public string $locale = 'default',
-        public string $theme = 'default',
-        public string $channel = 'default',
+        string $code,
+        string $locale = 'default',
+        string $theme = 'default',
+        string $channel = 'default',
     ) {
+        $rawCode = trim($code);
+        $this->code = preg_match('/^__pb_[a-z0-9_]{1,40}$/', $rawCode) === 1
+            ? $rawCode
+            : self::sanitizeSegment($rawCode, 'home', 64);
+        $this->locale = self::sanitizeSegment($locale, 'default', 24);
+        $this->theme = self::sanitizeSegment($theme, 'default', 48);
+        $this->channel = self::sanitizeSegment($channel, 'default', 48);
     }
 
     public static function sections(): self

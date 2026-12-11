@@ -14,6 +14,8 @@ use LiveUX\PageBuilderBundle\Service\UiTranslator;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\Exception\ExceptionInterface as RoutingException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Twig\Environment;
+use Twig\Error\RuntimeError;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
 
@@ -49,7 +51,87 @@ final class PageBuilderExtension extends AbstractExtension
             new TwigFunction('pb_trans', [$this, 'translate']),
             new TwigFunction('pb_block_label', [$this, 'translateBlockLabel']),
             new TwigFunction('pb_group_label', [$this, 'translateGroupLabel']),
+            new TwigFunction('pb_asset_mode', [$this, 'resolveAssetMode'], ['needs_environment' => true]),
+            new TwigFunction('pb_asset_url', [$this, 'resolveAssetUrl'], ['needs_environment' => true]),
+            new TwigFunction('pb_studio_entry_stylesheets', [$this, 'renderStudioEntryStylesheets'], ['needs_environment' => true, 'is_safe' => ['html']]),
+            new TwigFunction('pb_studio_entry_javascripts', [$this, 'renderStudioEntryJavascripts'], ['needs_environment' => true, 'is_safe' => ['html']]),
         ];
+    }
+
+    /**
+     * Detects whether the host app delivers assets via AssetMapper, Webpack Encore, or custom layout overrides.
+     */
+    public function resolveAssetMode(Environment $twig): string
+    {
+        if ($twig->getFunction('importmap') !== null && $twig->getFunction('asset') !== null) {
+            return 'asset_mapper';
+        }
+        if ($twig->getFunction('encore_entry_link_tags') !== null || $twig->getFunction('encore_entry_script_tags') !== null) {
+            return 'webpack_encore';
+        }
+
+        return 'none';
+    }
+
+    /**
+     * Safe runtime wrapper around Symfony's Twig `asset()` function so templates compile even without `symfony/asset`.
+     */
+    public function resolveAssetUrl(Environment $twig, string $path): string
+    {
+        return $this->invokeTwigFunction($twig, 'asset', [$path]);
+    }
+
+    public function renderStudioEntryStylesheets(Environment $twig, string $entry = 'app'): string
+    {
+        if ($this->resolveAssetMode($twig) !== 'webpack_encore') {
+            return '';
+        }
+
+        return $this->invokeTwigFunction($twig, 'encore_entry_link_tags', [$entry]);
+    }
+
+    public function renderStudioEntryJavascripts(Environment $twig, string $entry = 'app'): string
+    {
+        $mode = $this->resolveAssetMode($twig);
+        if ($mode === 'asset_mapper') {
+            return $this->invokeTwigFunction($twig, 'importmap', [$entry]);
+        }
+        if ($mode === 'webpack_encore') {
+            return $this->invokeTwigFunction($twig, 'encore_entry_script_tags', [$entry]);
+        }
+
+        return '';
+    }
+
+    /**
+     * @param list<mixed> $args
+     */
+    private function invokeTwigFunction(Environment $twig, string $name, array $args): string
+    {
+        $fn = $twig->getFunction($name);
+        if ($fn === null) {
+            return '';
+        }
+
+        try {
+            $callable = $fn->getCallable();
+            if (is_array($callable) && count($callable) === 2 && is_string($callable[0]) && is_string($callable[1]) && !is_callable($callable)) {
+                $callable = [$twig->getRuntime($callable[0]), $callable[1]];
+            }
+            if (!is_callable($callable)) {
+                return '';
+            }
+
+            if ($fn->needsEnvironment()) {
+                array_unshift($args, $twig);
+            }
+
+            $result = $callable(...$args);
+        } catch (\InvalidArgumentException | \RuntimeException | RuntimeError) {
+            return '';
+        }
+
+        return is_scalar($result) || $result instanceof \Stringable ? (string) $result : '';
     }
 
     /**
@@ -70,12 +152,14 @@ final class PageBuilderExtension extends AbstractExtension
         if ($key === null) {
             return '';
         }
+        $isPreview = $previewDraft || $this->preview->isPreview($key);
+        if ($isPreview) {
+            $this->preview->markPreviewResponse();
+        }
         $doc = $this->pageManager->load($key);
         if ($doc === null) {
             return '';
         }
-
-        $isPreview = $previewDraft || $this->preview->isPreview($key);
         $blocks = $isPreview ? $doc->draftBlocks : ($doc->effectivePublishedBlocks() ?? []);
         if ($blocks === []) {
             return '';
@@ -89,7 +173,7 @@ final class PageBuilderExtension extends AbstractExtension
             requestContext: $requestContext,
         );
 
-        if ($html === '') {
+        if (trim($html) === '') {
             return '';
         }
 
@@ -101,17 +185,22 @@ final class PageBuilderExtension extends AbstractExtension
         string $locale = 'default',
         string $theme = 'default',
         string $channel = 'default',
+        bool $previewDraft = false,
     ): bool {
         $key = $this->makeKey($code, $locale, $theme, $channel);
         if ($key === null) {
             return false;
+        }
+        $isPreview = $previewDraft || $this->preview->isPreview($key);
+        if ($isPreview) {
+            $this->preview->markPreviewResponse();
         }
         $doc = $this->pageManager->load($key);
         if ($doc === null) {
             return false;
         }
 
-        return $this->preview->isPreview($key) ? $doc->draftBlocks !== [] : $doc->hasLiveContent();
+        return $isPreview ? $doc->draftBlocks !== [] : $doc->hasLiveContent();
     }
 
     public function isPreview(string $code, string $locale = 'default', string $theme = 'default', string $channel = 'default'): bool
@@ -127,33 +216,46 @@ final class PageBuilderExtension extends AbstractExtension
      *
      * @return array<string, mixed>
      */
-    public function getPageMeta(string $code, string $locale = 'default', string $theme = 'default', string $channel = 'default'): array
-    {
+    public function getPageMeta(
+        string $code,
+        string $locale = 'default',
+        string $theme = 'default',
+        string $channel = 'default',
+        bool $previewDraft = false,
+    ): array {
         $key = $this->makeKey($code, $locale, $theme, $channel);
         if ($key === null) {
             return [];
         }
         $doc = $this->pageManager->load($key);
 
-        return $this->resolveMeta($key, $doc);
+        return $this->resolveMeta($key, $doc, $previewDraft);
     }
 
     /**
      * Outputs description, robots, Open Graph and Twitter tags for the page (place inside <head>).
      */
-    public function renderHead(string $code, string $locale = 'default', string $theme = 'default', string $channel = 'default'): string
-    {
+    public function renderHead(
+        string $code,
+        string $locale = 'default',
+        string $theme = 'default',
+        string $channel = 'default',
+        bool $previewDraft = false,
+    ): string {
         $key = $this->makeKey($code, $locale, $theme, $channel);
         if ($key === null) {
             return $this->metaTag('name', 'robots', 'noindex, nofollow');
         }
         $doc = $this->pageManager->load($key);
-        $isPreview = $this->preview->isPreview($key);
+        $isPreview = $previewDraft || $this->preview->isPreview($key);
+        if ($isPreview) {
+            $this->preview->markPreviewResponse();
+        }
         if ($doc === null || (!$isPreview && $doc->effectivePublishedBlocks() === null)) {
             return '';
         }
 
-        $meta = $this->resolveMeta($key, $doc);
+        $meta = $this->resolveMeta($key, $doc, $previewDraft);
         $tags = [];
 
         $title = is_string($meta['title'] ?? null) ? $meta['title'] : '';
@@ -175,7 +277,7 @@ final class PageBuilderExtension extends AbstractExtension
         $tags[] = $this->metaTag('property', 'og:type', 'website');
         $request = $this->requestStack?->getCurrentRequest();
         if ($request !== null) {
-            $tags[] = $this->metaTag('property', 'og:url', $request->getSchemeAndHttpHost() . $request->getPathInfo());
+            $tags[] = $this->metaTag('property', 'og:url', $request->getUriForPath($request->getPathInfo()));
         }
         if ($image !== null) {
             $tags[] = $this->metaTag('property', 'og:image', $image);
@@ -253,13 +355,17 @@ final class PageBuilderExtension extends AbstractExtension
     /**
      * @return array<string, mixed>
      */
-    private function resolveMeta(PageKey $key, ?PageDocument $doc): array
+    private function resolveMeta(PageKey $key, ?PageDocument $doc, bool $previewDraft = false): array
     {
+        $isPreview = $previewDraft || $this->preview->isPreview($key);
+        if ($isPreview) {
+            $this->preview->markPreviewResponse();
+        }
         if ($doc === null) {
             return [];
         }
 
-        return $this->preview->isPreview($key) ? $doc->draftMeta : $doc->effectivePublishedMeta();
+        return $isPreview ? $doc->draftMeta : $doc->effectivePublishedMeta();
     }
 
     private function metaTag(string $attr, string $name, string $content): string

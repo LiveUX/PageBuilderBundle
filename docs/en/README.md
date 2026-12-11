@@ -97,7 +97,9 @@ liveux_page_builder:
 
 ---
 
-## Step 3: Register the Stimulus Controllers (AssetMapper)
+## Step 3: Register the Stimulus Controllers (AssetMapper or Webpack Encore)
+
+### Option A — AssetMapper (Zero-Build)
 
 Add the bundle's Stimulus controllers to `importmap.php`:
 
@@ -117,7 +119,7 @@ return [
 ];
 ```
 
-Register them in `assets/stimulus_bootstrap.js`:
+Register them in `assets/stimulus_bootstrap.js` (or enable `@liveux/page-builder-bundle` in `assets/controllers.json`):
 
 ```js
 // assets/stimulus_bootstrap.js
@@ -132,7 +134,39 @@ app.register('liveux--page-builder--entity-picker', EntityPickerController);
 app.register('liveux--page-builder--hierarchy-sorter', HierarchySorterController);
 ```
 
-> **Performance tip for large apps:** Instead of eager imports in `app.js`, you can lazy-load all three controllers only inside your admin entrypoint (`assets/panel.js`) using `loadControllers(...)` so your public storefront loads 0 KB of editor JavaScript.
+### Option B — Webpack Encore (`@symfony/webpack-encore` + `@symfony/stimulus-bridge`)
+
+1. Add the bundle's assets package to `package.json` and install dependencies:
+   ```json
+   "devDependencies": {
+       "@liveux/page-builder-bundle": "file:vendor/liveux/page-builder-bundle/assets"
+   }
+   ```
+   Then run `npm install` (or `yarn install`).
+2. Enable the 3 controllers in `assets/controllers.json` (`@symfony/stimulus-bridge` automatically registers them as `liveux--page-builder--canvas`, `liveux--page-builder--entity-picker`, and `liveux--page-builder--hierarchy-sorter`):
+   ```json
+   {
+       "controllers": {
+           "@liveux/page-builder-bundle": {
+               "canvas": { "enabled": true, "webpackMode": "eager" },
+               "entity-picker": { "enabled": true, "webpackMode": "eager" },
+               "hierarchy-sorter": { "enabled": true, "webpackMode": "eager" }
+           }
+       }
+   }
+   ```
+3. Import the storefront runtime & CSS in your Webpack entrypoint (`assets/app.js` for storefront, and `page-builder.css` in your admin/Studio entry):
+   ```js
+   // Public storefront entry (assets/app.js)
+   import '@liveux/page-builder-bundle/styles/page-builder-frontend.css';
+   import '@liveux/page-builder-bundle/frontend/page-builder-frontend.js';
+
+   // Studio / admin entry (or app.js if using the standalone Studio)
+   import '@liveux/page-builder-bundle/styles/page-builder.css';
+   ```
+   The standalone Studio layout (`@LiveUXPageBuilder/studio/layout.html.twig`) automatically detects Webpack Encore and renders `encore_entry_link_tags('app')` / `encore_entry_script_tags('app')` when AssetMapper is not installed.
+
+> **Performance tip for large apps:** Instead of eager imports in `app.js`, you can lazy-load all three controllers only inside your admin entrypoint (`assets/panel.js`) so your public storefront loads 0 KB of editor JavaScript.
 
 ---
 
@@ -200,7 +234,7 @@ Render the published page in `templates/home.html.twig`:
 <!DOCTYPE html>
 <html>
 <head>
-    <link rel="stylesheet" href="{{ asset('@liveux/page-builder-bundle/styles/page-builder.css') }}">
+    <link rel="stylesheet" href="{{ asset('@liveux/page-builder-bundle/styles/page-builder-frontend.css') }}">
     <script defer src="{{ asset('@liveux/page-builder-bundle/frontend/page-builder-frontend.js') }}"></script>
 </head>
 <body class="pb-root">
@@ -499,7 +533,7 @@ liveux_page_builder:
 2. **Audit Every Page:** `php bin/console liveux:page-builder:audit` — aim for `100/100` (no missing alt text, broken links, or invalid schedules).
 3. **Keep `allow_raw_html: false`** unless trusted super-admins strictly require raw embeds (`raw_html_role: ROLE_SUPER_ADMIN`).
 4. **Set `timezone` explicitly** if your editors work in a different timezone than PHP's default (`UTC`).
-5. **Enable a tag-aware cache pool** (`cache_pool: liveux_page_builder.cache`) for instant cache invalidation via `PageBuilderCacheInvalidator`.
+5. **Enable a tag-aware cache pool** (`cache_pool: app.page_builder`) for instant cache invalidation via `PageBuilderCacheInvalidator`.
 
 ---
 
@@ -511,9 +545,9 @@ liveux_page_builder:
 | `liveux:page-builder:audit` | Audits all stored pages and displays health scores (`0–100`) and issues. |
 | `liveux:page-builder:blocks` | Lists all registered core and custom `#[AsPageBlock]` blocks. |
 | `liveux:page-builder:export <code>` | Exports a page (blocks + SEO meta) to JSON. |
-| `liveux:page-builder:import <code> <file>` | Safely imports and sanitizes a JSON page file. |
+| `liveux:page-builder:import <file> [--key=<code>]` | Safely imports and sanitizes a JSON page file. |
 | `liveux:page-builder:publish-scheduled` | Promotes due scheduled drafts to permanent published revisions. |
-| `liveux:page-builder:cache:clear` | Clears cached PageBuilder fragments (`--tags=...` optional). |
+| `liveux:page-builder:cache:clear` | Clears cached PageBuilder fragments (`--tag=...` optional). |
 
 ---
 

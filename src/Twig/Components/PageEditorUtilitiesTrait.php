@@ -48,21 +48,21 @@ trait PageEditorUtilitiesTrait
     #[LiveAction]
     public function toggleSeo(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->showSeo = !$this->showSeo;
     }
 
     #[LiveAction]
     public function toggleSchedule(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->showSchedule = !$this->showSchedule;
     }
 
     #[LiveAction]
     public function toggleCopy(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->showCopy = !$this->showCopy;
     }
 
@@ -172,7 +172,7 @@ trait PageEditorUtilitiesTrait
     #[LiveAction]
     public function generatePreviewLink(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->errorMessage = null;
 
         $baseUrl = $this->previewUrlResolver?->resolvePageUrl($this->pageKey());
@@ -215,14 +215,27 @@ trait PageEditorUtilitiesTrait
         );
 
         $canUseRawHtml = $this->canUseRawHtml();
+        $seenIds = [];
+        $totalBlocks = 0;
         try {
             $this->pageManager->copyPage(
                 from: $this->pageKey(),
                 to: $targetKey,
                 by: $this->currentUsername(),
-                blockTransform: fn (BlockInstance $b): BlockInstance => BlockInstance::fromArray(
-                    $this->sanitizeSingleBlockTree($this->upgradeBlockTree($b)->toArray(), $canUseRawHtml, 0),
-                ),
+                blockTransform: function (BlockInstance $b) use ($canUseRawHtml, &$seenIds, &$totalBlocks): BlockInstance {
+                    $sanitized = $this->sanitizeImportedRawBlock(
+                        $this->upgradeBlockTree($b)->toArray(),
+                        $canUseRawHtml,
+                        0,
+                        $seenIds,
+                        $totalBlocks,
+                    );
+                    if ($sanitized === null) {
+                        throw new PageBuilderException(sprintf('Cannot copy page: exceeds maximum of %d total blocks.', self::MAX_TOTAL_BLOCKS));
+                    }
+
+                    return BlockInstance::fromArray($sanitized);
+                },
             );
             $this->showCopy = false;
             $this->flashMessage = sprintf('Copied page to "%s".', $targetKey->toString());
@@ -236,7 +249,7 @@ trait PageEditorUtilitiesTrait
      */
     public function getSavedSections(): array
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
 
         return $this->pageManager->listSections();
     }
@@ -297,7 +310,9 @@ trait PageEditorUtilitiesTrait
         }
 
         $blocks[] = $sanitized;
-        $this->writeBlocks($blocks);
+        if (!$this->writeBlocks($blocks)) {
+            return;
+        }
         $this->selectedBlockId = (string) ($sanitized['id'] ?? '');
         $this->flashMessage = sprintf('Inserted section "%s".', $section->note !== '' ? $section->note : $this->getBlockLabel($section->type));
     }
@@ -306,14 +321,19 @@ trait PageEditorUtilitiesTrait
     public function deleteSection(#[LiveArg] string $sectionId): void
     {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
-        $this->pageManager->deleteSection($sectionId, $this->currentUsername());
-        $this->flashMessage = 'Removed saved section.';
+        $this->errorMessage = null;
+        try {
+            $this->pageManager->deleteSection($sectionId, $this->currentUsername());
+            $this->flashMessage = 'Removed saved section.';
+        } catch (PageBuilderException $e) {
+            $this->errorMessage = $e->getMessage();
+        }
     }
 
     #[LiveAction]
     public function compareRevision(#[LiveArg] string $revisionId): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         $this->comparingRevisionId = ($revisionId === '' || $this->comparingRevisionId === $revisionId)
             ? null
             : $revisionId;
@@ -324,7 +344,7 @@ trait PageEditorUtilitiesTrait
      */
     public function getRevisionDiff(): ?array
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
         if ($this->comparingRevisionId === null || $this->comparingRevisionId === '') {
             return null;
         }

@@ -32,7 +32,7 @@ final class PageBlockPass implements CompilerPassInterface
             if ($definition->isAbstract()) {
                 continue;
             }
-            $class = $definition->getClass();
+            $class = $container->getParameterBag()->resolveValue($definition->getClass() ?? $serviceId);
             if (!is_string($class) || !class_exists($class)) {
                 continue;
             }

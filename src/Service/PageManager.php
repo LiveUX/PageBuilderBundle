@@ -18,6 +18,7 @@ use LiveUX\PageBuilderBundle\Model\PageSchedule;
 use LiveUX\PageBuilderBundle\Model\ReferenceUsage;
 use LiveUX\PageBuilderBundle\Model\Revision;
 use LiveUX\PageBuilderBundle\Storage\DoctrineDbalStorage;
+use LiveUX\PageBuilderBundle\Storage\InMemoryStorage;
 use LiveUX\PageBuilderBundle\Storage\JsonFileStorage;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Service\ResetInterface;
@@ -194,9 +195,11 @@ final class PageManager implements ResetInterface
      * Formally promotes due scheduled snapshots (creates a revision, fires PagePublishedEvent).
      * Visitors already see a due snapshot at its exact time; this just makes it permanent.
      *
+     * @param ?array<string, string> $failures Optional out-parameter collecting failed pageKey => error message
+     *
      * @return list<PageKey> pages that were published
      */
-    public function publishDueSchedules(?DateTimeImmutable $now = null, ?PageKey $only = null): array
+    public function publishDueSchedules(?DateTimeImmutable $now = null, ?PageKey $only = null, ?array &$failures = null): array
     {
         $now ??= new DateTimeImmutable();
         $published = [];
@@ -220,6 +223,10 @@ final class PageManager implements ResetInterface
                 $published[] = $doc->key;
             } catch (PageConflictException) {
                 // Skip concurrently modified page; next scheduler tick will retry cleanly.
+            } catch (\Throwable $e) {
+                if (is_array($failures)) {
+                    $failures[$doc->key->toString()] = $e->getMessage();
+                }
             }
         }
 
@@ -319,7 +326,7 @@ final class PageManager implements ResetInterface
 
     public function findRevision(PageKey $key, string $revisionId): ?Revision
     {
-        if ($this->storage instanceof DoctrineDbalStorage) {
+        if ($this->storage instanceof DoctrineDbalStorage || $this->storage instanceof JsonFileStorage) {
             return $this->storage->findRevision($key, $revisionId);
         }
 
@@ -332,9 +339,12 @@ final class PageManager implements ResetInterface
         return null;
     }
 
-    public function restoreRevision(PageKey $key, string $revisionId, ?string $restoredBy = null): PageDocument
+    public function restoreRevision(PageKey $key, string $revisionId, ?string $restoredBy = null, ?int $expectedVersion = null): PageDocument
     {
-        $doc = $this->remember($this->storage->restoreRevision($key, $revisionId, $restoredBy));
+        $restored = ($expectedVersion !== null && ($this->storage instanceof DoctrineDbalStorage || $this->storage instanceof JsonFileStorage || $this->storage instanceof InMemoryStorage))
+            ? $this->storage->restoreRevision($key, $revisionId, $restoredBy, $expectedVersion)
+            : $this->storage->restoreRevision($key, $revisionId, $restoredBy);
+        $doc = $this->remember($restored);
         $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
 
         return $doc;

@@ -3,24 +3,42 @@
 <figure data-pb-block-id="{{ block.id }}" data-pb-block-type="{{ block.type }}" class="pb-core-video">
     {% if data.provider == 'file' and data.fileUrl %}
         <div class="pb-video-frame pb-ar-{{ ar }}">
-            <video controls preload="metadata" playsinline {% if data.posterUrl %}poster="{{ data.posterUrl }}"{% endif %}>
-                <source src="{{ data.fileUrl }}" type="{{ data.fileType }}">
-            </video>
+            {% if inEditor %}
+                <div class="pb-video-facade">
+                    {% if data.posterUrl %}
+                        <img src="{{ data.posterUrl }}" alt="" loading="lazy" decoding="async">
+                    {% endif %}
+                    <span class="pb-video-play" aria-hidden="true">▶</span>
+                </div>
+            {% else %}
+                <video controls preload="metadata" playsinline {% if data.posterUrl %}poster="{{ data.posterUrl }}"{% endif %}>
+                    <source src="{{ data.fileUrl }}" type="{{ data.fileType }}">
+                </video>
+            {% endif %}
         </div>
     {% elseif data.provider in ['youtube', 'vimeo'] and data.embedUrl %}
         <div class="pb-video-frame pb-ar-{{ ar }}">
-            <button
-                type="button"
-                class="pb-video-facade"
-                data-pb-video-embed="{{ data.embedUrl }}"
-                data-pb-video-title="{{ data.title|default('Video') }}"
-                aria-label="{{ pb_trans('page_builder.video.play', 'Play video') }}: {{ data.title|default('Video') }}"
-            >
-                {% if data.posterUrl %}
-                    <img src="{{ data.posterUrl }}" alt="" loading="lazy" decoding="async">
-                {% endif %}
-                <span class="pb-video-play" aria-hidden="true">▶</span>
-            </button>
+            {% if inEditor %}
+                <div class="pb-video-facade">
+                    {% if data.posterUrl %}
+                        <img src="{{ data.posterUrl }}" alt="" loading="lazy" decoding="async">
+                    {% endif %}
+                    <span class="pb-video-play" aria-hidden="true">▶</span>
+                </div>
+            {% else %}
+                <button
+                    type="button"
+                    class="pb-video-facade"
+                    data-pb-video-embed="{{ data.embedUrl }}"
+                    data-pb-video-title="{{ data.title|default('Video') }}"
+                    aria-label="{{ pb_trans('page_builder.video.play', 'Play video') }}: {{ data.title|default('Video') }}"
+                >
+                    {% if data.posterUrl %}
+                        <img src="{{ data.posterUrl }}" alt="" {% if is_first|default(false) %}loading="eager" fetchpriority="high" decoding="sync"{% else %}loading="lazy" decoding="async"{% endif %}>
+                    {% endif %}
+                    <span class="pb-video-play" aria-hidden="true">▶</span>
+                </button>
+            {% endif %}
         </div>
     {% elseif inEditor %}
         <div class="pb-empty">Paste a YouTube, Vimeo, or .mp4 / .webm URL in the settings drawer.</div>

@@ -67,7 +67,7 @@ final class StudioController extends AbstractController
 
     public function edit(string $code, Request $request): Response
     {
-        $this->guardPermission(PageBuilderPermissions::EDIT_DRAFT);
+        $this->guardAnyPermission([PageBuilderPermissions::VIEW, PageBuilderPermissions::EDIT_DRAFT]);
 
         $query = $request->query->all();
         $safeCode = PageKey::sanitizeSegment($code, 'home', 64);
@@ -82,7 +82,7 @@ final class StudioController extends AbstractController
 
     public function hierarchy(string $provider): Response
     {
-        $this->guardPermission(PageBuilderPermissions::HIERARCHY_EDIT);
+        $this->guardAnyPermission([PageBuilderPermissions::VIEW, PageBuilderPermissions::HIERARCHY_EDIT]);
 
         if (!$this->hierarchyRegistry->has($provider)) {
             throw $this->createNotFoundException(sprintf('Hierarchy provider "%s" not found.', $provider));
@@ -97,7 +97,9 @@ final class StudioController extends AbstractController
     private function noIndexResponse(Response $response): Response
     {
         $response->headers->set('Cache-Control', 'no-store, private');
+        $response->headers->set('Pragma', 'no-cache');
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
 
         return $response;
     }
@@ -107,5 +109,23 @@ final class StudioController extends AbstractController
         if ($this->authChecker !== null && !$this->authChecker->isGranted($permission)) {
             throw $this->createAccessDeniedException(sprintf('Missing permission: %s', $permission));
         }
+    }
+
+    /**
+     * @param list<string> $permissions
+     */
+    private function guardAnyPermission(array $permissions): void
+    {
+        if ($this->authChecker === null) {
+            return;
+        }
+
+        foreach ($permissions as $permission) {
+            if ($this->authChecker->isGranted($permission)) {
+                return;
+            }
+        }
+
+        throw $this->createAccessDeniedException(sprintf('Missing permission: %s', implode(' or ', $permissions)));
     }
 }

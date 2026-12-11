@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'Zielgruppe / Rolle'
     utm_targeting: 'UTM / Query-Bedingung'
     form:
-        routes_hint: 'Binden Sie @LiveUXPageBuilderBundle/config/routes_public.php ein, um Live-Einsendungen zu aktivieren.'
+        routes_hint: 'Binden Sie @PageBuilderBundle/config/routes_public.php ein, um Live-Einsendungen zu aktivieren.'
         submit_error: 'Formular konnte nicht gesendet werden. Bitte erneut versuchen.'
     ab:
         empty_variant: 'Blöcke für diese Variante hinzufügen'
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: 'Titelbild-URL oder Pfad:'
     logo_cloud:
         partner_link: Partnerlogo
+    canvas: 'Seitenleinwand'
+    hero:
+        prev_slide: 'Vorherige Folie'
+        next_slide: 'Nächste Folie'
+    announcement:
+        dismiss: 'Ankündigung schließen'

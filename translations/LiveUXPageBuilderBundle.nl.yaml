@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'Doelgroep / Rol'
     utm_targeting: 'UTM / Query-voorwaarde'
     form:
-        routes_hint: 'Importeer @LiveUXPageBuilderBundle/config/routes_public.php voor live inzendingen.'
+        routes_hint: 'Importeer @PageBuilderBundle/config/routes_public.php voor live inzendingen.'
         submit_error: 'Formulier kon niet worden verzonden. Probeer opnieuw.'
     ab:
         empty_variant: 'Voeg blokken toe voor deze variant'
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: 'Omslagafbeelding-URL of pad:'
     logo_cloud:
         partner_link: Partnerlogo
+    canvas: 'Paginacanvas'
+    hero:
+        prev_slide: 'Vorige dia'
+        next_slide: 'Volgende dia'
+    announcement:
+        dismiss: 'Melding sluiten'

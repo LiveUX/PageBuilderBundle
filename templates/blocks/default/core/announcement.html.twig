@@ -9,6 +9,6 @@
         <span>{{ data.title }}</span>
     {% endif %}
     {% if data.dismissible|default(false) and not is_editor|default(false) %}
-        <button type="button" class="pb-ann-close" aria-label="Dismiss announcement" data-pb-dismiss="1">✕</button>
+        <button type="button" class="pb-ann-close" aria-label="{{ pb_trans('page_builder.announcement.dismiss', 'Dismiss announcement') }}" data-pb-dismiss="1">✕</button>
     {% endif %}
 </section>

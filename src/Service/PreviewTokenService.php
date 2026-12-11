@@ -6,14 +6,19 @@ namespace LiveUX\PageBuilderBundle\Service;
 
 use InvalidArgumentException;
 use LiveUX\PageBuilderBundle\Model\PageKey;
+use Psr\Clock\ClockInterface;
 
 /**
  * Generates and verifies time-limited HMAC preview tokens for sharing unpublished drafts safely.
  */
 final class PreviewTokenService
 {
+    private const string HMAC_DOMAIN = 'liveux_pb_preview:v1:';
+    private const int MAX_TTL_SECONDS = 31_536_000;
+
     public function __construct(
         private readonly string $secret,
+        private readonly ?ClockInterface $clock = null,
     ) {
     }
 
@@ -23,9 +28,10 @@ final class PreviewTokenService
             throw new InvalidArgumentException('PreviewTokenService requires a non-empty secret.');
         }
 
-        $expiresAt = time() + max(60, $ttlSeconds);
+        $boundedTtl = min(self::MAX_TTL_SECONDS, max(60, $ttlSeconds));
+        $expiresAt = $this->now() + $boundedTtl;
         $payload = $this->base64UrlEncode($pageKey->toString() . '|' . $expiresAt);
-        $sig = hash_hmac('sha256', $payload, $this->secret);
+        $sig = hash_hmac('sha256', self::HMAC_DOMAIN . $payload, $this->secret);
 
         return $payload . '.' . $sig;
     }
@@ -42,12 +48,13 @@ final class PreviewTokenService
         }
 
         [$payload, $sig] = $parts;
-        if ($payload === '' || $sig === '') {
+        if ($payload === '' || strlen($sig) !== 64 || !ctype_xdigit($sig)) {
             return false;
         }
 
-        $expectedSig = hash_hmac('sha256', $payload, $this->secret);
-        if (!hash_equals($expectedSig, $sig)) {
+        $expectedSig = hash_hmac('sha256', self::HMAC_DOMAIN . $payload, $this->secret);
+        $legacySig = hash_hmac('sha256', $payload, $this->secret);
+        if (!hash_equals($expectedSig, $sig) && !hash_equals($legacySig, $sig)) {
             return false;
         }
 
@@ -63,7 +70,7 @@ final class PreviewTokenService
 
         $pageKeyStr = substr($decoded, 0, $sepPos);
         $expiresRaw = substr($decoded, $sepPos + 1);
-        if (!ctype_digit($expiresRaw)) {
+        if ($expiresRaw === '' || strlen($expiresRaw) > 12 || !ctype_digit($expiresRaw)) {
             return false;
         }
 
@@ -71,7 +78,12 @@ final class PreviewTokenService
             return false;
         }
 
-        return (int) $expiresRaw >= time();
+        return (int) $expiresRaw >= $this->now();
+    }
+
+    private function now(): int
+    {
+        return $this->clock !== null ? $this->clock->now()->getTimestamp() : time();
     }
 
     private function base64UrlEncode(string $value): string

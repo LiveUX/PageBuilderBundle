@@ -9,15 +9,29 @@ export default class extends Controller {
 
     connect() {
         this.activeIndex = -1;
+        this._syncQueued = false;
     }
 
     optionTargetConnected() {
-        this.syncHighlight();
+        this.scheduleSyncHighlight();
     }
 
     optionTargetDisconnected() {
         this.activeIndex = -1;
-        this.syncHighlight();
+        this.scheduleSyncHighlight();
+    }
+
+    scheduleSyncHighlight() {
+        if (this._syncQueued) {
+            return;
+        }
+        this._syncQueued = true;
+        queueMicrotask(() => {
+            this._syncQueued = false;
+            if (this.element.isConnected) {
+                this.syncHighlight();
+            }
+        });
     }
 
     onInput() {

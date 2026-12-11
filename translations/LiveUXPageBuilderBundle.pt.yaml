@@ -73,7 +73,7 @@ page_builder:
     audience_role: 'Público / Função'
     utm_targeting: 'Condição UTM / Consulta'
     form:
-        routes_hint: 'Configure @LiveUXPageBuilderBundle/config/routes_public.php para habilitar envios.'
+        routes_hint: 'Configure @PageBuilderBundle/config/routes_public.php para habilitar envios.'
         submit_error: 'Não foi possível enviar o formulário. Tente novamente.'
     ab:
         empty_variant: 'Adicione blocos para esta variante'
@@ -189,3 +189,9 @@ page_builder:
     prompt_cover_url: 'URL ou caminho da imagem de capa:'
     logo_cloud:
         partner_link: 'Logotipo do parceiro'
+    canvas: 'Tela da página'
+    hero:
+        prev_slide: 'Slide anterior'
+        next_slide: 'Próximo slide'
+    announcement:
+        dismiss: 'Dispensar anúncio'

@@ -62,7 +62,8 @@ final class ImageBannerBlock extends AbstractPageBlock
 
     public function shouldRender(BlockContext $context, array $resolvedData): bool
     {
-        return is_string($resolvedData['desktopUrl'] ?? null) && $resolvedData['desktopUrl'] !== '';
+        return (is_string($resolvedData['desktopUrl'] ?? null) && $resolvedData['desktopUrl'] !== '')
+            || (is_string($resolvedData['mobileUrl'] ?? null) && $resolvedData['mobileUrl'] !== '');
     }
 
     private function resolveImage(mixed $raw): ?string

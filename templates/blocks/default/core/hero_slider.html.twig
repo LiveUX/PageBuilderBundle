@@ -13,16 +13,17 @@
 >
     {% if activeSlides is not empty %}
         {% for slide in activeSlides %}
-            <div class="pb-core-hero-slide {{ loop.first ? 'pb-slide-active' : '' }}" data-pb-slide-index="{{ loop.index0 }}">
-                {% set desktopUrl = slide.desktopImage ? pb_image_url(slide.desktopImage, 'hero') : null %}
-                {% set mobileUrl = slide.mobileImage ? pb_image_url(slide.mobileImage, 'hero') : null %}
-                {% if desktopUrl %}
+            <div class="pb-core-hero-slide {{ loop.first ? 'pb-slide-active' : '' }}" data-pb-slide-index="{{ loop.index0 }}"{% if activeSlides|length > 1 %} role="group" aria-roledescription="slide" aria-label="{{ loop.index }} / {{ activeSlides|length }}"{% endif %}>
+                {% set desktopUrl = slide.desktopUrl is defined ? slide.desktopUrl : (slide.desktopImage ? pb_image_url(slide.desktopImage, 'hero') : null) %}
+                {% set mobileUrl = slide.mobileUrl is defined ? slide.mobileUrl : (slide.mobileImage ? pb_image_url(slide.mobileImage, 'hero') : null) %}
+                {% set fallbackUrl = desktopUrl ?: mobileUrl %}
+                {% if fallbackUrl %}
                     <picture>
-                        {% if mobileUrl %}
-                            <source media="(max-width: 640px)" srcset="{{ mobileUrl }}">
+                        {% if desktopUrl and mobileUrl %}
+                            <source media="(max-width: 640px)" srcset="{{ mobileUrl|replace({' ': '%20', ',': '%2C'}) }}">
                         {% endif %}
                         <img
-                            src="{{ desktopUrl }}"
+                            src="{{ fallbackUrl }}"
                             alt="{{ slide.alt|default(slide.title|default('')) }}"
                             {% if is_first|default(false) and loop.first %}loading="eager" fetchpriority="high" decoding="sync"{% else %}loading="lazy" decoding="async"{% endif %}
                             class="pb-core-hero-img"
@@ -49,17 +50,19 @@
                 <button
                     type="button"
                     class="pb-hero-nav-btn"
-                    aria-label="Previous slide"
+                    aria-label="{{ pb_trans('page_builder.hero.prev_slide', 'Previous slide') }}"
                     data-pb-hero-nav="prev"
                 >‹</button>
-                <span class="pb-hero-nav-count" data-pb-hero-counter>1 / {{ activeSlides|length }}</span>
+                <span class="pb-hero-nav-count" data-pb-hero-counter aria-live="{{ data.autoplay|default(false) and not is_editor|default(false) ? 'off' : 'polite' }}" aria-atomic="true">1 / {{ activeSlides|length }}</span>
                 <button
                     type="button"
                     class="pb-hero-nav-btn"
-                    aria-label="Next slide"
+                    aria-label="{{ pb_trans('page_builder.hero.next_slide', 'Next slide') }}"
                     data-pb-hero-nav="next"
                 >›</button>
             </div>
         {% endif %}
+    {% elseif is_editor|default(false) %}
+        <div class="pb-empty">Add or enable a slide in the settings drawer.</div>
     {% endif %}
 </section>

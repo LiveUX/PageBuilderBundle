@@ -39,9 +39,12 @@ final class LocalDateTimeParser
         return new DateTimeImmutable('now', $this->timezone);
     }
 
+    private const string ISO_DATE_PATTERN = '/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i';
+
     /**
-     * Returns null for empty input, false for malformed input, or the parsed moment.
-     * A date-only end value (Y-m-d) can be expanded to 23:59:59 so "ends on Friday" includes Friday.
+     * Returns null for empty input, false for malformed/impossible dates or relative phrases,
+     * or the parsed moment. A date-only end value (Y-m-d) can be expanded to 23:59:59 so
+     * "ends on Friday" includes Friday.
      */
     public function parse(mixed $raw, bool $endOfDayIfDateOnly = false): DateTimeImmutable|false|null
     {
@@ -50,9 +53,18 @@ final class LocalDateTimeParser
         }
 
         $trimmed = trim($raw);
+        if (preg_match(self::ISO_DATE_PATTERN, $trimmed) !== 1) {
+            return false;
+        }
+
         try {
             $dt = new DateTimeImmutable($trimmed, $this->timezone);
         } catch (Throwable) {
+            return false;
+        }
+
+        $errors = DateTimeImmutable::getLastErrors();
+        if (is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
             return false;
         }
 

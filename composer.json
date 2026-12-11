@@ -1,6 +1,6 @@
 {
     "name": "liveux/page-builder-bundle",
-    "description": "Zero-entity-coupling Symfony UX Page Builder & Visual Hierarchy Sorter (LiveComponent, Stimulus, AssetMapper, DBAL/JSON storage, #[AsPageBlock], PageAuditor, 12 languages).",
+    "description": "Zero-entity-coupling Symfony UX Page Builder & Visual Hierarchy Sorter (LiveComponent, Stimulus, AssetMapper & Webpack Encore, DBAL/JSON storage, #[AsPageBlock], PageAuditor, 12 languages).",
     "type": "symfony-bundle",
     "license": "MIT",
     "homepage": "https://github.com/LiveUX/PageBuilderBundle",
@@ -27,6 +27,7 @@
         "visual-editor",
         "drag-and-drop",
         "asset-mapper",
+        "webpack-encore",
         "tailwind",
         "shadcn"
     ],
@@ -49,15 +50,25 @@
         "symfony/ux-twig-component": "^2.20|^3.0"
     },
     "require-dev": {
+        "doctrine/dbal": "^3.9|^4.0",
         "phpunit/phpunit": "^11.0|^12.0|^13.0",
+        "psr/clock": "^1.0",
+        "symfony/asset-mapper": "^6.4|^7.2|^8.0",
+        "symfony/cache": "^6.4|^7.2|^8.0",
+        "symfony/console": "^6.4|^7.2|^8.0",
+        "symfony/routing": "^6.4|^7.2|^8.0",
         "symfony/yaml": "^6.4|^7.2|^8.0"
+    },
+    "scripts": {
+        "test": "@php -d memory_limit=512M vendor/bin/phpunit"
     },
     "suggest": {
         "doctrine/dbal": "Required for DoctrineDbalStorage (storage.driver: doctrine_dbal)",
         "liveux/file-manager-bundle": "Optional two-way Media Picker & AssetUsageChecker protection",
         "liveux/menu-builder-bundle": "Optional two-way Navigation Menu block & PageBuilderMenuSource link provider",
         "symfony/asset-mapper": "Recommended for zero-build Stimulus & CSS asset delivery",
-        "symfony/console": "Recommended for CLI commands (doctor, audit, export, import, blocks)"
+        "symfony/console": "Recommended for CLI commands (doctor, audit, export, import, blocks)",
+        "symfony/webpack-encore-bundle": "Alternative to AssetMapper for Webpack-based Stimulus & CSS bundling"
     },
     "autoload": {
         "psr-4": {

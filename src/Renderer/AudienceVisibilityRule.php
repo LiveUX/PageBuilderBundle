@@ -78,12 +78,12 @@ final class AudienceVisibilityRule implements VisibilityRuleInterface
 
     private function matchesUtm(string $utm): bool
     {
-        $request = $this->requestStack?->getCurrentRequest() ?? $this->requestStack?->getMainRequest();
-        if ($request === null) {
+        $current = $this->requestStack?->getCurrentRequest();
+        $main = $this->requestStack?->getMainRequest();
+        if ($current === null && $main === null) {
             return false;
         }
 
-        $query = $request->query->all();
         if (str_contains($utm, '=')) {
             [$param, $expected] = explode('=', $utm, 2);
             $param = trim($param);
@@ -91,13 +91,26 @@ final class AudienceVisibilityRule implements VisibilityRuleInterface
             if ($param === '' || preg_match('/^[a-zA-Z0-9_.-]{1,48}$/', $param) !== 1) {
                 return false;
             }
-            $actual = $query[$param] ?? null;
+            $actual = $this->resolveQueryParam($param, $current?->query->all() ?? [], $main?->query->all() ?? []);
 
             return is_scalar($actual) && strcasecmp(trim((string) $actual), $expected) === 0;
         }
 
-        $actual = $query['utm_campaign'] ?? null;
+        $actual = $this->resolveQueryParam('utm_campaign', $current?->query->all() ?? [], $main?->query->all() ?? []);
 
         return is_scalar($actual) && strcasecmp(trim((string) $actual), $utm) === 0;
+    }
+
+    /**
+     * @param array<string, mixed> $currentQuery
+     * @param array<string, mixed> $mainQuery
+     */
+    private function resolveQueryParam(string $param, array $currentQuery, array $mainQuery): mixed
+    {
+        if (array_key_exists($param, $currentQuery) && $currentQuery[$param] !== null && $currentQuery[$param] !== '') {
+            return $currentQuery[$param];
+        }
+
+        return $mainQuery[$param] ?? null;
     }
 }

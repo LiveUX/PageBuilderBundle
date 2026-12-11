@@ -102,11 +102,11 @@ final class InMemoryStorage implements PageStorageInterface
         return array_slice($this->revisions[$key->toString()] ?? [], 0, max(1, $limit));
     }
 
-    public function restoreRevision(PageKey $key, string $revisionId, ?string $restoredBy = null): PageDocument
+    public function restoreRevision(PageKey $key, string $revisionId, ?string $restoredBy = null, ?int $expectedVersion = null): PageDocument
     {
         foreach ($this->revisions[$key->toString()] ?? [] as $rev) {
             if ($rev->id === $revisionId) {
-                return $this->saveDraft($key, $rev->blocks, null, $restoredBy);
+                return $this->saveDraft($key, $rev->blocks, $expectedVersion, $restoredBy);
             }
         }
 

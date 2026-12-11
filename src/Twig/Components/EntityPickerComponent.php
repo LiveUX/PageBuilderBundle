@@ -58,7 +58,10 @@ final class EntityPickerComponent
     #[PreReRender]
     public function guardReRender(): void
     {
-        $this->denyUnless(PageBuilderPermissions::VIEW);
+        $this->denyUnlessViewable();
+        if (mb_strlen($this->query) > EntityPickerRegistry::MAX_QUERY_LENGTH) {
+            $this->query = mb_substr($this->query, 0, EntityPickerRegistry::MAX_QUERY_LENGTH);
+        }
     }
 
     /**
@@ -77,7 +80,7 @@ final class EntityPickerComponent
     public function getSelectedItems(): array
     {
         $ids = $this->getSelectedIds();
-        if ($ids === [] || !$this->isGranted(PageBuilderPermissions::VIEW)) {
+        if ($ids === [] || !$this->isViewable()) {
             return [];
         }
 
@@ -95,7 +98,7 @@ final class EntityPickerComponent
      */
     public function getResults(): array
     {
-        if (trim($this->query) === '' || !$this->isGranted(PageBuilderPermissions::VIEW)) {
+        if (trim($this->query) === '' || !$this->isViewable()) {
             return [];
         }
 
@@ -111,6 +114,9 @@ final class EntityPickerComponent
     public function select(#[LiveArg] string $itemId): void
     {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        if ($this->refType !== '' && !$this->registry->has($this->refType)) {
+            return;
+        }
         $clean = EntityPickerRegistry::sanitizeIds([$itemId]);
         if ($clean === []) {
             return;
@@ -124,7 +130,13 @@ final class EntityPickerComponent
     public function remove(#[LiveArg] string $itemId): void
     {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
-        $this->commit(array_values(array_filter($this->getSelectedIds(), static fn (string $id): bool => $id !== $itemId)));
+        $current = $this->getSelectedIds();
+        $remaining = array_values(array_filter($current, static fn (string $id): bool => $id !== $itemId));
+        if ($remaining === $current) {
+            return;
+        }
+
+        $this->commit($remaining);
     }
 
     /**
@@ -140,6 +152,18 @@ final class EntityPickerComponent
             'field' => $this->field,
             'value' => $this->value,
         ]);
+    }
+
+    private function isViewable(): bool
+    {
+        return $this->isGranted(PageBuilderPermissions::VIEW) || $this->isGranted(PageBuilderPermissions::EDIT_DRAFT);
+    }
+
+    private function denyUnlessViewable(): void
+    {
+        if (!$this->isViewable()) {
+            throw new AccessDeniedException(sprintf('Missing permission: %s', PageBuilderPermissions::VIEW));
+        }
     }
 
     private function isGranted(string $permission): bool

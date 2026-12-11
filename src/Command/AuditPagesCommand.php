@@ -37,20 +37,22 @@ final class AuditPagesCommand extends Command
             return Command::SUCCESS;
         }
 
-        $preloaded = $this->storage instanceof DoctrineDbalStorage ? $this->storage->loadMany($pages) : null;
         $hasErrors = false;
-        foreach ($pages as $pageKey) {
-            $doc = $preloaded !== null ? ($preloaded[$pageKey->toString()] ?? null) : $this->storage->load($pageKey);
-            if ($doc === null) {
-                continue;
-            }
-            $report = $this->auditor->audit($pageKey, $doc->draftBlocks);
-            $io->section(sprintf('%s — Score: %d/100 (%d issues)', $pageKey->toString(), $report->score, count($report->issues)));
-            foreach ($report->issues as $issue) {
-                $io->writeln(sprintf('  [%s] %s (%s)', strtoupper($issue->severity), $issue->message, $issue->code));
-            }
-            if ($report->hasErrors()) {
-                $hasErrors = true;
+        foreach (array_chunk($pages, 50) as $batch) {
+            $preloaded = $this->storage instanceof DoctrineDbalStorage ? $this->storage->loadMany($batch) : null;
+            foreach ($batch as $pageKey) {
+                $doc = $preloaded !== null ? ($preloaded[$pageKey->toString()] ?? null) : $this->storage->load($pageKey);
+                if ($doc === null) {
+                    continue;
+                }
+                $report = $this->auditor->audit($pageKey, $doc->draftBlocks);
+                $io->section(sprintf('%s — Score: %d/100 (%d issues)', $pageKey->toString(), $report->score, count($report->issues)));
+                foreach ($report->issues as $issue) {
+                    $io->writeln(sprintf('  [%s] %s (%s)', strtoupper($issue->severity), $issue->message, $issue->code));
+                }
+                if ($report->hasErrors()) {
+                    $hasErrors = true;
+                }
             }
         }
 

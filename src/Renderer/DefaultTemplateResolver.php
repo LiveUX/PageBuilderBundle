@@ -6,6 +6,7 @@ namespace LiveUX\PageBuilderBundle\Renderer;
 
 use LiveUX\PageBuilderBundle\Contract\TemplateResolverInterface;
 use LiveUX\PageBuilderBundle\Model\BlockContext;
+use Symfony\Contracts\Service\ResetInterface;
 use Twig\Environment;
 
 /**
@@ -14,7 +15,7 @@ use Twig\Environment;
  * 2. Core preset template
  * 3. Core guaranteed default fallback
  */
-final class DefaultTemplateResolver implements TemplateResolverInterface
+final class DefaultTemplateResolver implements TemplateResolverInterface, ResetInterface
 {
     /** @var array<string, string> */
     private array $resolvedCache = [];
@@ -23,6 +24,11 @@ final class DefaultTemplateResolver implements TemplateResolverInterface
         private readonly Environment $twig,
         private readonly string $uiPreset = 'default',
     ) {
+    }
+
+    public function reset(): void
+    {
+        $this->resolvedCache = [];
     }
 
     public function resolveBlockTemplate(string $blockType, BlockContext $context): string
