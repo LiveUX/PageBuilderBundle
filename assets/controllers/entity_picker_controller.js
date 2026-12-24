@@ -1,4 +1,5 @@
 import { Controller } from '@hotwired/stimulus';
+import { getComponent } from '@symfony/ux-live-component';
 
 /**
  * Keyboard navigation (ArrowDown / ArrowUp / Enter / Escape) + ARIA activedescendant
@@ -10,6 +11,26 @@ export default class extends Controller {
     connect() {
         this.activeIndex = -1;
         this._syncQueued = false;
+        const handler = () => {
+            this.activeIndex = -1;
+            this.scheduleSyncHighlight();
+        };
+        this._onRenderFinished = handler;
+        getComponent(this.element).then((component) => {
+            if (this._onRenderFinished !== handler || !this.element.isConnected || typeof component?.on !== 'function') {
+                return;
+            }
+            this._liveComponent = component;
+            component.on('render:finished', handler);
+        }).catch(() => {});
+    }
+
+    disconnect() {
+        if (this._liveComponent && typeof this._liveComponent.off === 'function' && this._onRenderFinished) {
+            this._liveComponent.off('render:finished', this._onRenderFinished);
+        }
+        this._onRenderFinished = null;
+        this._liveComponent = null;
     }
 
     optionTargetConnected() {

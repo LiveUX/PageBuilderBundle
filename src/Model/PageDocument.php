@@ -190,14 +190,26 @@ final readonly class PageDocument
 
     private static function parseDateOrNull(mixed $value): ?DateTimeImmutable
     {
-        if (!is_string($value) || trim($value) === '') {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '' || preg_match('/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i', $trimmed) !== 1) {
             return null;
         }
 
         try {
-            return new DateTimeImmutable($value);
+            $dt = new DateTimeImmutable($trimmed);
         } catch (Throwable) {
             return null;
         }
+
+        $errors = DateTimeImmutable::getLastErrors();
+        if (is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
+            return null;
+        }
+
+        return $dt;
     }
 }

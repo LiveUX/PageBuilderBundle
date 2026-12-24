@@ -50,7 +50,7 @@ final class ExportPageCommand extends Command
         }
 
         $output->writeln(
-            json_encode($doc->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            json_encode($doc->toArray(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR),
             OutputInterface::OUTPUT_RAW,
         );
 

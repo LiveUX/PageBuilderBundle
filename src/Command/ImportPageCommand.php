@@ -67,9 +67,12 @@ final class ImportPageCommand extends Command
             $raw = substr($raw, 3);
         }
 
-        $decoded = json_decode($raw, true);
+        $decoded = json_decode($raw, true, 48);
         if (!is_array($decoded)) {
-            $io->error(sprintf('Invalid JSON file: %s', json_last_error_msg()));
+            $reason = json_last_error() !== JSON_ERROR_NONE
+                ? json_last_error_msg()
+                : 'expected a JSON object or array.';
+            $io->error(sprintf('Invalid JSON file: %s', $reason));
 
             return Command::FAILURE;
         }

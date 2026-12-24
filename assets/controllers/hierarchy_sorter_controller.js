@@ -5,27 +5,27 @@ export default class extends Controller {
     static targets = ['card', 'bulkShow', 'bulkHide'];
 
     connect() {
-        this._connected = true;
         this.draggedId = null;
         this.selectedIds = new Set();
         this._pendingAction = Promise.resolve();
         this.syncSelectionDom();
-        this._onRenderFinished = () => this.syncSelectionDom();
+        const handler = () => this.syncSelectionDom();
+        this._onRenderFinished = handler;
         getComponent(this.element).then((component) => {
-            if (!this._connected || !this.element.isConnected || typeof component?.on !== 'function') {
+            if (this._onRenderFinished !== handler || !this.element.isConnected || typeof component?.on !== 'function') {
                 return;
             }
             this._liveComponent = component;
-            component.on('render:finished', this._onRenderFinished);
+            component.on('render:finished', handler);
         }).catch(() => {});
     }
 
     disconnect() {
-        this._connected = false;
         this.clearSelection();
         if (this._liveComponent && typeof this._liveComponent.off === 'function' && this._onRenderFinished) {
             this._liveComponent.off('render:finished', this._onRenderFinished);
         }
+        this._onRenderFinished = null;
         this._liveComponent = null;
     }
 

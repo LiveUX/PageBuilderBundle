@@ -1,6 +1,7 @@
-{% set listId = 'pb-picker-list-' ~ blockId ~ '-' ~ field %}
+{% set pickerPrefix = idPrefix|default('') is not empty ? idPrefix ~ '-' : '' %}
+{% set listId = 'pb-picker-list-' ~ pickerPrefix ~ blockId ~ '-' ~ field %}
 {% set hasQuery = query|trim is not empty %}
-<div {{ attributes.defaults({class: 'pb-picker', 'data-controller': 'liveux--page-builder--entity-picker'}) }}>
+<div {{ attributes.defaults({class: 'pb-root pb-picker', 'data-controller': 'liveux--page-builder--entity-picker'}) }}>
     {% set selected = this.selectedItems %}
     {% if selected is not empty %}
         <div class="pb-picker-chips">
@@ -22,7 +23,7 @@
     {% endif %}
 
     <input
-        id="pb-picker-input-{{ blockId }}-{{ field }}"
+        id="pb-picker-input-{{ pickerPrefix }}{{ blockId }}-{{ field }}"
         type="search"
         class="pb-input"
         role="combobox"

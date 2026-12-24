@@ -92,7 +92,15 @@ final class MenuBlock extends AbstractPageBlock implements ResetInterface
         $raw = array_merge($this->getDefaultData(), $context->block->data);
         $menuCode = is_string($raw['menuCode'] ?? null) ? trim($raw['menuCode']) : '';
         $title = is_string($raw['title'] ?? null) ? mb_substr(trim($raw['title']), 0, 160) : '';
-        $maxDepth = is_numeric($raw['maxDepth'] ?? null) ? max(1, min(4, (int) $raw['maxDepth'])) : 2;
+        $rawMaxDepth = $raw['maxDepth'] ?? null;
+        if (is_int($rawMaxDepth)) {
+            $maxDepth = max(1, min(4, $rawMaxDepth));
+        } elseif (is_numeric($rawMaxDepth) && is_finite((float) $rawMaxDepth)) {
+            $f = (float) $rawMaxDepth;
+            $maxDepth = max(1, min(4, $f >= (float) PHP_INT_MAX ? 4 : ($f <= (float) PHP_INT_MIN ? 1 : (int) $f)));
+        } else {
+            $maxDepth = 2;
+        }
         $layout = is_string($raw['layout'] ?? null) && in_array($raw['layout'], self::VALID_LAYOUTS, true)
             ? $raw['layout']
             : 'horizontal';

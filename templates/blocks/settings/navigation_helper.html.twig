@@ -35,22 +35,23 @@
                     ＋ {{ pb_trans('page_builder.nav.quick_create_title', 'Create New Menu') }}
                 </summary>
                 <div class="pb-nav-create-body">
+                    {% set navInputId = 'pb-new-menu-name-' ~ (editorUid|default('') is not empty ? editorUid ~ '-' : '') ~ block.id %}
                     <input
-                        id="pb-new-menu-name-{{ block.id }}"
+                        id="{{ navInputId }}"
                         type="text"
                         class="pb-input"
                         maxlength="80"
                         placeholder="{{ pb_trans('page_builder.nav.quick_create_placeholder', 'e.g. Footer Links') }}"
                         aria-label="{{ pb_trans('page_builder.nav.quick_create_title', 'Create New Menu') }}"
                         data-block-id="{{ block.id }}"
-                        data-input-id="pb-new-menu-name-{{ block.id }}"
+                        data-input-id="{{ navInputId }}"
                         data-action="keydown.enter->liveux--page-builder--canvas#onCreateMenu"
                     />
                     <button
                         type="button"
                         class="pb-btn pb-btn-primary"
                         data-block-id="{{ block.id }}"
-                        data-input-id="pb-new-menu-name-{{ block.id }}"
+                        data-input-id="{{ navInputId }}"
                         data-action="click->liveux--page-builder--canvas#onCreateMenu"
                     >
                         ＋ {{ pb_trans('page_builder.nav.create_and_edit', 'Create & Edit') }}

@@ -41,6 +41,9 @@ final class EntityPickerComponent
     public string $field = '';
 
     #[LiveProp]
+    public string $idPrefix = '';
+
+    #[LiveProp]
     public bool $multiple = false;
 
     #[LiveProp(updateFromParent: true)]

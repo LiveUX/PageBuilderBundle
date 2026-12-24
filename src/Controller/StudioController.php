@@ -49,12 +49,12 @@ final class StudioController extends AbstractController
             $channel = PageKey::sanitizeSegment(is_scalar($post['channel'] ?? null) ? (string) $post['channel'] : 'default', 'default', 48);
 
             if ($code !== '') {
-                return $this->redirectToRoute('liveux_page_builder_studio_edit', [
+                return $this->noIndexResponse($this->redirectToRoute('liveux_page_builder_studio_edit', [
                     'code' => $code,
                     'locale' => $locale,
                     'theme' => $theme,
                     'channel' => $channel,
-                ]);
+                ]));
             }
         }
 

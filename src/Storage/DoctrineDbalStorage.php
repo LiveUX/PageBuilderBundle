@@ -205,7 +205,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
                 pageKey: $key,
                 version: (int) $row['version'],
                 blocks: $this->decodeBlocks((string) ($row['blocks_json'] ?? '[]')),
-                createdAt: new DateTimeImmutable((string) $row['created_at']),
+                createdAt: $this->parseDbDateOrNow($row['created_at'] ?? null),
                 createdBy: is_string($row['created_by']) ? $row['created_by'] : null,
                 note: (string) ($row['note'] ?? ''),
             );
@@ -262,7 +262,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
                     pageKey: $key,
                     version: (int) $row['version'],
                     blocks: $includeBlocks ? $this->decodeBlocks((string) ($row['blocks_json'] ?? '[]')) : [],
-                    createdAt: new DateTimeImmutable((string) $row['created_at']),
+                    createdAt: $this->parseDbDateOrNow($row['created_at'] ?? null),
                     createdBy: is_string($row['created_by']) ? $row['created_by'] : null,
                     note: (string) ($row['note'] ?? ''),
                 );
@@ -453,12 +453,14 @@ final class DoctrineDbalStorage implements PageStorageInterface
 
         if (!$schemaManager->tablesExist([$this->referencesTable()])) {
             $ref = new Table($this->referencesTable());
+            $ref->addColumn('id', Types::BIGINT, ['autoincrement' => true]);
             $ref->addColumn('page_key', Types::STRING, ['length' => 191]);
             $ref->addColumn('status', Types::STRING, ['length' => 16]);
             $ref->addColumn('block_id', Types::STRING, ['length' => 64]);
             $ref->addColumn('block_type', Types::STRING, ['length' => 120]);
             $ref->addColumn('ref_type', Types::STRING, ['length' => 48]);
             $ref->addColumn('ref_id', Types::STRING, ['length' => 191]);
+            $ref->setPrimaryKey(['id']);
             $ref->addIndex(['ref_type', 'ref_id'], $this->indexName('ref_lookup'));
             $ref->addIndex(['page_key'], $this->indexName('ref_page'));
             $ref->addOption('engine', 'InnoDB');
@@ -711,13 +713,43 @@ final class DoctrineDbalStorage implements PageStorageInterface
             draftBlocks: $draft['blocks'],
             publishedBlocks: $published['blocks'] ?? null,
             version: (int) $row['version'],
-            updatedAt: is_string($row['updated_at']) ? new DateTimeImmutable($row['updated_at']) : null,
-            publishedAt: is_string($row['published_at']) ? new DateTimeImmutable($row['published_at']) : null,
+            updatedAt: $this->parseDbDateOrNull($row['updated_at'] ?? null),
+            publishedAt: $this->parseDbDateOrNull($row['published_at'] ?? null),
             updatedBy: is_string($row['updated_by']) ? $row['updated_by'] : null,
             draftMeta: $draft['meta'],
             publishedMeta: $published['meta'] ?? [],
             schedule: $draft['schedule'],
         );
+    }
+
+    private function parseDbDateOrNull(mixed $value): ?DateTimeImmutable
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '' || preg_match('/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i', $trimmed) !== 1) {
+            return null;
+        }
+
+        try {
+            $dt = new DateTimeImmutable($trimmed);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $errors = DateTimeImmutable::getLastErrors();
+        if (is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
+            return null;
+        }
+
+        return $dt;
+    }
+
+    private function parseDbDateOrNow(mixed $value): DateTimeImmutable
+    {
+        return $this->parseDbDateOrNull($value) ?? new DateTimeImmutable();
     }
 
     /**
@@ -791,7 +823,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
      */
     private function encodeJson(array $data): string
     {
-        return json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        return json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
     }
 
     /**

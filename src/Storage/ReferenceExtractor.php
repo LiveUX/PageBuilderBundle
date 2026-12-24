@@ -155,7 +155,7 @@ final class ReferenceExtractor implements ResetInterface
                     ? $value
                     : (is_string($value) ? explode(',', $value) : [$value]);
                 foreach ($ids as $id) {
-                    if (is_scalar($id)) {
+                    if (is_string($id) || is_int($id) || (is_float($id) && is_finite($id))) {
                         $cleanId = trim((string) $id);
                         if ($cleanId !== '') {
                             $this->appendUniqueUsage($usages, $seen, $pageKey, $status, $block, $refType, $cleanId);

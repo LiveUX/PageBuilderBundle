@@ -79,7 +79,7 @@ final class JsonFileStorage implements PageStorageInterface
                 blocks: $blocks,
                 createdAt: $now,
                 createdBy: $publishedBy,
-                note: $note,
+                note: mb_substr($note, 0, 255),
             ));
 
             return $doc;
@@ -161,19 +161,14 @@ final class JsonFileStorage implements PageStorageInterface
                         }
                     }
                 }
-                try {
-                    $createdAt = new DateTimeImmutable((string) ($row['createdAt'] ?? 'now'));
-                } catch (\Throwable) {
-                    $createdAt = new DateTimeImmutable();
-                }
                 $revisions[] = new Revision(
-                    id: (string) ($row['id'] ?? ''),
+                    id: is_string($row['id'] ?? null) ? $row['id'] : '',
                     pageKey: $key,
-                    version: (int) ($row['version'] ?? 1),
+                    version: is_int($row['version'] ?? null) ? $row['version'] : 1,
                     blocks: $blocks,
-                    createdAt: $createdAt,
+                    createdAt: $this->parseRevisionDate($row['createdAt'] ?? null),
                     createdBy: is_string($row['createdBy'] ?? null) ? $row['createdBy'] : null,
-                    note: (string) ($row['note'] ?? ''),
+                    note: is_string($row['note'] ?? null) ? $row['note'] : '',
                 );
             }
 
@@ -207,7 +202,7 @@ final class JsonFileStorage implements PageStorageInterface
             }
 
             foreach ($decoded as $row) {
-                if (!is_array($row) || (string) ($row['id'] ?? '') !== $revisionId) {
+                if (!is_array($row) || !is_string($row['id'] ?? null) || $row['id'] !== $revisionId) {
                     continue;
                 }
                 $blocks = [];
@@ -216,25 +211,45 @@ final class JsonFileStorage implements PageStorageInterface
                         $blocks[] = BlockInstance::fromArray($bRaw);
                     }
                 }
-                try {
-                    $createdAt = new DateTimeImmutable((string) ($row['createdAt'] ?? 'now'));
-                } catch (\Throwable) {
-                    $createdAt = new DateTimeImmutable();
-                }
 
                 return new Revision(
                     id: $revisionId,
                     pageKey: $key,
-                    version: (int) ($row['version'] ?? 1),
+                    version: is_int($row['version'] ?? null) ? $row['version'] : 1,
                     blocks: $blocks,
-                    createdAt: $createdAt,
+                    createdAt: $this->parseRevisionDate($row['createdAt'] ?? null),
                     createdBy: is_string($row['createdBy'] ?? null) ? $row['createdBy'] : null,
-                    note: (string) ($row['note'] ?? ''),
+                    note: is_string($row['note'] ?? null) ? $row['note'] : '',
                 );
             }
 
             return null;
         }, false);
+    }
+
+    private function parseRevisionDate(mixed $value): DateTimeImmutable
+    {
+        if (!is_string($value)) {
+            return new DateTimeImmutable();
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '' || preg_match('/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i', $trimmed) !== 1) {
+            return new DateTimeImmutable();
+        }
+
+        try {
+            $dt = new DateTimeImmutable($trimmed);
+        } catch (\Throwable) {
+            return new DateTimeImmutable();
+        }
+
+        $errors = DateTimeImmutable::getLastErrors();
+        if (is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
+            return new DateTimeImmutable();
+        }
+
+        return $dt;
     }
 
     /**
@@ -465,7 +480,7 @@ final class JsonFileStorage implements PageStorageInterface
             throw new PageBuilderException(sprintf('Unable to create storage directory "%s".', $dir));
         }
 
-        $encoded = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $encoded = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         $tmp = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
         if (file_put_contents($tmp, $encoded, LOCK_EX) === false) {
             @unlink($tmp);

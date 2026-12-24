@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LiveUX\PageBuilderBundle\Controller;
 
 use LiveUX\PageBuilderBundle\Block\Core\FormBlock;
+use LiveUX\PageBuilderBundle\Contract\BlockUpgraderInterface;
 use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Contract\VisibilityRuleInterface;
 use LiveUX\PageBuilderBundle\Event\BlockInteractionEvent;
@@ -77,8 +78,17 @@ final class PublicInteractionController
             return $this->formResponse($request, false, 'Form block not found.', [], 404);
         }
 
+        $rawFields = is_array($block->data['fields'] ?? null) ? $block->data['fields'] : FormBlock::DEFAULT_FIELDS;
+        $normalizedFields = FormBlock::normalizeFields($rawFields);
+        if ($normalizedFields === []) {
+            return $this->formResponse($request, false, 'Form block not found.', [], 404);
+        }
+
         $rawSuccess = $block->data['successMessage'] ?? null;
-        $successMsg = (is_scalar($rawSuccess) ? trim((string) $rawSuccess) : '') ?: 'Thank you! Your message has been received.';
+        $successStr = (is_string($rawSuccess) || is_int($rawSuccess) || (is_float($rawSuccess) && is_finite($rawSuccess)))
+            ? trim((string) $rawSuccess)
+            : '';
+        $successMsg = $successStr !== '' ? $successStr : 'Thank you! Your message has been received.';
         $hpRaw = $post['_pb_hp'] ?? '';
         if (!is_scalar($hpRaw) || trim((string) $hpRaw) !== '') {
             // Silently swallow bot honeypot fills without dispatching the event.
@@ -92,13 +102,16 @@ final class PublicInteractionController
             }
         }
 
-        [$values, $errors] = $this->extractAndValidate($request, FormBlock::normalizeFields($block->data['fields'] ?? []));
+        [$values, $errors] = $this->extractAndValidate($request, $normalizedFields);
         if ($errors !== []) {
             return $this->formResponse($request, false, 'Please fix the highlighted fields.', $errors, 422);
         }
 
         $rawFormName = $block->data['formName'] ?? null;
-        $formName = FormBlock::sanitizeName(is_scalar($rawFormName) ? (string) $rawFormName : 'contact', 'contact');
+        $formNameStr = (is_string($rawFormName) || is_int($rawFormName) || (is_float($rawFormName) && is_finite($rawFormName)))
+            ? (string) $rawFormName
+            : 'contact';
+        $formName = FormBlock::sanitizeName($formNameStr, 'contact');
         $event = new PageFormSubmittedEvent($pageKey, $block->id, $formName, $values);
         $this->eventDispatcher->dispatch($event);
 
@@ -223,15 +236,19 @@ final class PublicInteractionController
     private function searchBlocks(PageKey $pageKey, array $blocks, string $blockId, bool $isPreview, Request $request, int $depth = 0): ?BlockInstance
     {
         foreach (array_values($blocks) as $pos => $block) {
-            if (!$block->active || !$this->isBlockSubmittable($pageKey, $block, $pos, $depth, $isPreview)) {
+            if (!$block->active) {
                 continue;
             }
-            if ($block->id === $blockId && $block->type === 'core.form') {
-                return $block;
+            $effectiveBlock = $this->upgradeBlock($block);
+            if (!$this->isBlockSubmittable($pageKey, $effectiveBlock, $pos, $depth, $isPreview)) {
+                continue;
+            }
+            if ($effectiveBlock->id === $blockId && $effectiveBlock->type === 'core.form') {
+                return $effectiveBlock;
             }
             if ($depth < $this->maxSlotDepth) {
-                $allowedSlots = $this->resolveActiveSlotNames($block, $request);
-                foreach ($block->slots as $slotName => $children) {
+                $allowedSlots = $this->resolveActiveSlotNames($effectiveBlock, $request);
+                foreach ($effectiveBlock->slots as $slotName => $children) {
                     if ($allowedSlots !== null && !in_array($slotName, $allowedSlots, true)) {
                         continue;
                     }
@@ -259,7 +276,10 @@ final class PublicInteractionController
                 return [$forced];
             }
 
-            $rawKey = is_scalar($block->data['experimentKey'] ?? null) ? trim((string) $block->data['experimentKey']) : '';
+            $rawExperimentKey = $block->data['experimentKey'] ?? null;
+            $rawKey = (is_string($rawExperimentKey) || is_int($rawExperimentKey) || (is_float($rawExperimentKey) && is_finite($rawExperimentKey)))
+                ? trim((string) $rawExperimentKey)
+                : 'hero_test';
             $cookieName = VariantAssigner::COOKIE_PREFIX . VariantAssigner::sanitizeKey($rawKey !== '' ? $rawKey : 'exp_' . $block->id);
             $cookies = $request->cookies->all();
             $sticky = $cookies[$cookieName] ?? null;
@@ -267,7 +287,15 @@ final class PublicInteractionController
                 return [$sticky];
             }
 
-            $split = is_numeric($block->data['splitPercent'] ?? null) ? (int) $block->data['splitPercent'] : 50;
+            $rawSplit = $block->data['splitPercent'] ?? null;
+            if (is_int($rawSplit)) {
+                $split = $rawSplit;
+            } elseif (is_numeric($rawSplit) && is_finite((float) $rawSplit)) {
+                $f = (float) $rawSplit;
+                $split = $f >= (float) PHP_INT_MAX ? 100 : ($f <= (float) PHP_INT_MIN ? 0 : (int) $f);
+            } else {
+                $split = 50;
+            }
             if ($split <= 0) {
                 return ['a'];
             }
@@ -283,13 +311,31 @@ final class PublicInteractionController
                 return [];
             }
             $handler = $this->blockRegistry->get($block->type);
+            if (!$handler instanceof SlotContainerInterface) {
+                return [];
+            }
 
-            return $handler instanceof SlotContainerInterface
-                ? array_keys($handler->getSlotDefinitions($block))
-                : [];
+            return array_keys($handler->getSlotDefinitions($block));
         }
 
         return null;
+    }
+
+    private function upgradeBlock(BlockInstance $block): BlockInstance
+    {
+        if ($this->blockRegistry === null || !$this->blockRegistry->has($block->type)) {
+            return $block;
+        }
+        $handler = $this->blockRegistry->get($block->type);
+        if (!$handler instanceof BlockUpgraderInterface) {
+            return $block;
+        }
+        $meta = $this->blockRegistry->getMetadata($block->type);
+        if ($meta === null || $block->schemaVersion >= $meta->schemaVersion) {
+            return $block;
+        }
+
+        return $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
     }
 
     private function consumeRateLimit(?object $limiterFactory, Request $request): bool
@@ -356,7 +402,10 @@ final class PublicInteractionController
         $referer = (string) $request->headers->get('Referer', '/');
         $target = $this->safeRedirectTarget($request, $referer);
 
-        return new RedirectResponse($target);
+        return new RedirectResponse($target, Response::HTTP_FOUND, [
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function safeRedirectTarget(Request $request, string $referer): string

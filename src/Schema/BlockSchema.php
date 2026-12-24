@@ -176,9 +176,14 @@ final class BlockSchema
     private function sanitizeFieldValue(FieldDefinition $field, mixed $value, int $depth = 0): mixed
     {
         if ($field->type === FieldType::NUMBER) {
-            $num = is_int($value)
-                ? $value
-                : (is_numeric($value) ? (int) $value : (is_int($field->default) ? $field->default : 0));
+            if (is_int($value)) {
+                $num = $value;
+            } elseif (is_numeric($value) && is_finite((float) $value)) {
+                $f = (float) $value;
+                $num = $f >= (float) PHP_INT_MAX ? PHP_INT_MAX : ($f <= (float) PHP_INT_MIN ? PHP_INT_MIN : (int) $f);
+            } else {
+                $num = is_int($field->default) ? $field->default : 0;
+            }
             $min = $field->options['min'] ?? null;
             $max = $field->options['max'] ?? null;
             if (is_int($min) && $num < $min) {
@@ -224,7 +229,7 @@ final class BlockSchema
         }
 
         if ($field->type === FieldType::SELECT || $field->type === FieldType::COLOR_TOKEN) {
-            $strVal = is_string($value) ? $value : ((is_int($value) || is_float($value)) ? (string) $value : null);
+            $strVal = is_string($value) ? $value : ((is_int($value) || (is_float($value) && is_finite($value))) ? (string) $value : null);
             $choices = is_array($field->options['choices'] ?? null) ? array_values($field->options['choices']) : [];
             if ($strVal !== null) {
                 if ($choices === []) {
@@ -260,7 +265,7 @@ final class BlockSchema
         if (is_string($value)) {
             return $value;
         }
-        if (is_int($value) || is_float($value)) {
+        if (is_int($value) || (is_float($value) && is_finite($value))) {
             return (string) $value;
         }
 
@@ -300,14 +305,14 @@ final class BlockSchema
             $items = $raw;
         } elseif (is_string($raw)) {
             $items = explode(',', $raw);
-        } elseif (is_int($raw) || is_float($raw)) {
+        } elseif (is_int($raw) || (is_float($raw) && is_finite($raw))) {
             $items = [(string) $raw];
         }
 
         $clean = [];
         $seen = [];
         foreach ($items as $item) {
-            if (!is_scalar($item)) {
+            if (!is_string($item) && !is_int($item) && !(is_float($item) && is_finite($item))) {
                 continue;
             }
             $id = trim((string) $item);

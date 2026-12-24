@@ -72,7 +72,7 @@ final class PageMeta
             return '';
         }
         // Collapse control characters / newlines so values are safe inside <meta content="…">
-        $clean = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $value) ?? '';
+        $clean = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $value) ?? '';
 
         return mb_substr(trim($clean), 0, $max);
     }

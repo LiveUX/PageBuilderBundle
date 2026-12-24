@@ -166,7 +166,7 @@
             experiment: expEl?.dataset.pbExp || '',
             variant: expEl?.dataset.pbVariant || '',
             href: target instanceof HTMLAnchorElement ? (target.getAttribute('href') || '').slice(0, 300) : '',
-            label: (target.textContent || target.getAttribute('aria-label') || '').trim().slice(0, 120),
+            label: ((target.textContent || '').trim() || (target.getAttribute('aria-label') || '').trim()).slice(0, 120),
         };
         if (!detail.blockId || !detail.blockType) {
             return;
@@ -190,23 +190,30 @@
         }
     };
 
+    const formGetAttr = (el, name) => Element.prototype.getAttribute.call(el, name);
+    const formSetAttr = (el, name, val) => Element.prototype.setAttribute.call(el, name, val);
+    const formRemoveAttr = (el, name) => Element.prototype.removeAttribute.call(el, name);
+    const formClosest = (el, sel) => Element.prototype.closest.call(el, sel);
+    const formQuery = (el, sel) => Element.prototype.querySelector.call(el, sel);
+
     document.addEventListener('submit', async (event) => {
         if (event.defaultPrevented) {
             return;
         }
         const form = event.target instanceof HTMLFormElement ? event.target : null;
-        if (!form || form.dataset.pbForm !== '1' || form.closest('.pb-editor-root')) {
+        if (!form || formGetAttr(form, 'data-pb-form') !== '1' || formClosest(form, '.pb-editor-root')) {
             return;
         }
-        const action = form.getAttribute('action') || '';
+        const action = formGetAttr(form, 'action') || '';
         event.preventDefault();
-        if (form.dataset.pbSubmitting === '1') {
+        if (formGetAttr(form, 'data-pb-submitting') === '1') {
             return;
         }
-        const statusEl = form.querySelector('[data-pb-form-status]');
+        const statusEl = formQuery(form, '[data-pb-form-status]');
+        const fallbackErr = formGetAttr(form, 'data-pb-error-fallback') || 'Could not submit the form.';
         if (!action || action === '#') {
             if (statusEl) {
-                statusEl.textContent = form.dataset.pbErrorFallback || 'Could not submit the form.';
+                statusEl.textContent = fallbackErr;
                 statusEl.classList.remove('pb-form-ok');
                 statusEl.classList.add('pb-form-err');
                 statusEl.hidden = false;
@@ -214,8 +221,8 @@
             return;
         }
 
-        form.dataset.pbSubmitting = '1';
-        const submitBtn = form.querySelector('button[type="submit"]');
+        formSetAttr(form, 'data-pb-submitting', '1');
+        const submitBtn = formQuery(form, 'button[type="submit"]');
         if (submitBtn) {
             submitBtn.disabled = true;
         }
@@ -259,7 +266,7 @@
             const errList = data.errors && typeof data.errors === 'object' ? Object.values(data.errors) : [];
             const message = errList.length > 0
                 ? errList.join(' ')
-                : (data.message || (ok ? 'Submitted.' : (form.dataset.pbErrorFallback || 'Could not submit the form.')));
+                : (data.message || (ok ? 'Submitted.' : fallbackErr));
 
             if (statusEl) {
                 statusEl.textContent = message;
@@ -270,7 +277,7 @@
             submittedOk = ok;
         } catch (_) {
             if (statusEl) {
-                statusEl.textContent = form.dataset.pbErrorFallback || 'Could not submit the form.';
+                statusEl.textContent = fallbackErr;
                 statusEl.classList.remove('pb-form-ok');
                 statusEl.classList.add('pb-form-err');
                 statusEl.hidden = false;
@@ -279,7 +286,7 @@
             if (timeoutId !== null) {
                 window.clearTimeout(timeoutId);
             }
-            delete form.dataset.pbSubmitting;
+            formRemoveAttr(form, 'data-pb-submitting');
             if (submitBtn) {
                 submitBtn.disabled = false;
             }
@@ -288,7 +295,7 @@
         if (submittedOk) {
             HTMLFormElement.prototype.reset.call(form);
             window.dispatchEvent(new CustomEvent('liveux:pb:form-submitted', {
-                detail: { formName: form.dataset.pbFormName || '' },
+                detail: { formName: formGetAttr(form, 'data-pb-form-name') || '' },
             }));
         }
     });
@@ -514,8 +521,8 @@
             }
         });
         document.querySelectorAll('form[data-pb-form="1"][data-pb-submitting="1"]').forEach((form) => {
-            delete form.dataset.pbSubmitting;
-            const submitBtn = form.querySelector('button[type="submit"]');
+            formRemoveAttr(form, 'data-pb-submitting');
+            const submitBtn = formQuery(form, 'button[type="submit"]');
             if (submitBtn) {
                 submitBtn.disabled = false;
             }

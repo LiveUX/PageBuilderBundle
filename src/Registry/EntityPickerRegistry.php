@@ -92,7 +92,7 @@ final class EntityPickerRegistry
 
         $ids = [];
         foreach ($raw as $value) {
-            if (!is_scalar($value)) {
+            if (!is_string($value) && !is_int($value) && !(is_float($value) && is_finite($value))) {
                 continue;
             }
             $id = trim((string) $value);
@@ -129,18 +129,21 @@ final class EntityPickerRegistry
      */
     private function normalizeRow(mixed $row): ?array
     {
-        if (!is_array($row) || !is_scalar($row['id'] ?? null)) {
+        if (!is_array($row) || !array_key_exists('id', $row)) {
             return null;
         }
-        $ids = self::sanitizeIds([(string) $row['id']]);
+        $ids = self::sanitizeIds([$row['id']]);
         if ($ids === []) {
             return null;
         }
 
+        $rawLabel = $row['label'] ?? null;
+        $rawHint = $row['hint'] ?? null;
+
         return [
             'id' => $ids[0],
-            'label' => trim(is_scalar($row['label'] ?? null) ? (string) $row['label'] : $ids[0]),
-            'hint' => trim(is_scalar($row['hint'] ?? null) ? (string) $row['hint'] : ''),
+            'label' => trim((is_string($rawLabel) || is_int($rawLabel) || (is_float($rawLabel) && is_finite($rawLabel))) ? (string) $rawLabel : $ids[0]),
+            'hint' => trim((is_string($rawHint) || is_int($rawHint) || (is_float($rawHint) && is_finite($rawHint))) ? (string) $rawHint : ''),
         ];
     }
 }

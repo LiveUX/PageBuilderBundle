@@ -165,8 +165,7 @@ trait PageEditorUtilitiesTrait
     public function isPreviewAvailable(): bool
     {
         return $this->previewTokens !== null
-            && $this->previewUrlResolver !== null
-            && $this->previewUrlResolver->resolvePageUrl($this->pageKey()) !== null;
+            && $this->resolveValidPreviewBaseUrl() !== null;
     }
 
     #[LiveAction]
@@ -174,20 +173,54 @@ trait PageEditorUtilitiesTrait
     {
         $this->denyUnlessViewable();
         $this->errorMessage = null;
+        $this->previewUrl = null;
 
-        $baseUrl = $this->previewUrlResolver?->resolvePageUrl($this->pageKey());
-        if ($baseUrl === null || $this->previewTokens === null || !(new LinkValidator())->isSafe($baseUrl)) {
+        $baseUrl = $this->resolveValidPreviewBaseUrl();
+        if ($baseUrl === null || $this->previewTokens === null) {
             $this->errorMessage = 'Preview URL is not configured for this page (set liveux_page_builder.preview.url_patterns).';
 
             return;
         }
 
-        $token = $this->previewTokens->generateToken($this->pageKey(), $this->previewTtlSeconds);
-        $separator = str_contains($baseUrl, '?') ? '&' : '?';
-        $this->previewUrl = $baseUrl . $separator . PreviewContext::QUERY_PARAM . '=' . rawurlencode($token);
+        try {
+            $token = $this->previewTokens->generateToken($this->pageKey(), $this->previewTtlSeconds);
+        } catch (\InvalidArgumentException $e) {
+            $this->errorMessage = $e->getMessage();
+
+            return;
+        }
+
+        $hashPos = strpos($baseUrl, '#');
+        $beforeHash = $hashPos !== false ? substr($baseUrl, 0, $hashPos) : $baseUrl;
+        $fragment = $hashPos !== false ? substr($baseUrl, $hashPos) : '';
+        $separator = (str_ends_with($beforeHash, '?') || str_ends_with($beforeHash, '&'))
+            ? ''
+            : (str_contains($beforeHash, '?') ? '&' : '?');
+        $this->previewUrl = $beforeHash . $separator . PreviewContext::QUERY_PARAM . '=' . rawurlencode($token) . $fragment;
         $this->flashMessage = $this->hasUnsavedChanges
             ? 'Preview link created. Save Draft first if you want unsaved edits to appear in the preview.'
             : 'Preview link created.';
+    }
+
+    private function resolveValidPreviewBaseUrl(): ?string
+    {
+        $raw = $this->previewUrlResolver?->resolvePageUrl($this->pageKey());
+        if ($raw === null) {
+            return null;
+        }
+
+        $trimmed = trim($raw);
+        if ($trimmed === '' || !(new LinkValidator())->isSafe($trimmed)) {
+            return null;
+        }
+
+        $hashPos = strpos($trimmed, '#');
+        $beforeHash = $hashPos !== false ? substr($trimmed, 0, $hashPos) : $trimmed;
+        if ($beforeHash === '' || (!str_starts_with($beforeHash, '/') && preg_match('~^https?://~i', $beforeHash) !== 1)) {
+            return null;
+        }
+
+        return $trimmed;
     }
 
     #[LiveAction]
@@ -334,9 +367,10 @@ trait PageEditorUtilitiesTrait
     public function compareRevision(#[LiveArg] string $revisionId): void
     {
         $this->denyUnlessViewable();
-        $this->comparingRevisionId = ($revisionId === '' || $this->comparingRevisionId === $revisionId)
+        $cleanId = $this->normalizeBoundedId($revisionId, 64);
+        $this->comparingRevisionId = ($cleanId === null || $this->comparingRevisionId === $cleanId)
             ? null
-            : $revisionId;
+            : $cleanId;
     }
 
     /**
@@ -345,7 +379,8 @@ trait PageEditorUtilitiesTrait
     public function getRevisionDiff(): ?array
     {
         $this->denyUnlessViewable();
-        if ($this->comparingRevisionId === null || $this->comparingRevisionId === '') {
+        $this->comparingRevisionId = $this->normalizeBoundedId($this->comparingRevisionId, 64);
+        if ($this->comparingRevisionId === null) {
             return null;
         }
 
@@ -380,7 +415,7 @@ trait PageEditorUtilitiesTrait
         $normalized = PageMeta::normalize($meta);
         $this->metaJson = json_encode(
             $normalized !== [] ? $normalized : new \stdClass(),
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
         );
     }
 

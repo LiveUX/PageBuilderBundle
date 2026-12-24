@@ -66,7 +66,7 @@ final class InMemoryStorage implements PageStorageInterface
             blocks: $blocks,
             createdAt: $now,
             createdBy: $publishedBy,
-            note: $note,
+            note: mb_substr($note, 0, 255),
         ));
         $this->revisions[$id] = array_slice($this->revisions[$id], 0, 50);
 

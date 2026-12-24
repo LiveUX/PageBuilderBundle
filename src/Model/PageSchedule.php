@@ -49,9 +49,19 @@ final readonly class PageSchedule
             return null;
         }
 
+        $trimmed = trim($raw['publishAt']);
+        if ($trimmed === '' || preg_match('/^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/i', $trimmed) !== 1) {
+            return null;
+        }
+
         try {
-            $at = new DateTimeImmutable($raw['publishAt']);
+            $at = new DateTimeImmutable($trimmed);
         } catch (Throwable) {
+            return null;
+        }
+
+        $errors = DateTimeImmutable::getLastErrors();
+        if (is_array($errors) && (($errors['warning_count'] ?? 0) > 0 || ($errors['error_count'] ?? 0) > 0)) {
             return null;
         }
 

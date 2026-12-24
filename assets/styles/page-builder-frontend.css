@@ -2,8 +2,7 @@
  * Contains only runtime block tokens, responsive visibility, and core block layout rules.
  * Automatically inherits host Shadcn/Tailwind CSS tokens when present.
  */
-:where([data-pb-block-id]),
-.pb-root {
+:where([data-pb-block-id], .pb-root):where(:not(.pb-root *, [data-pb-block-id] *)) {
     --pb-bg: var(--background, #f6f7f9);
     --pb-card: var(--card, #ffffff);
     --pb-fg: var(--foreground, #18181b);
@@ -13,8 +12,18 @@
     --pb-primary: var(--primary, #2563eb);
     --pb-primary-fg: var(--primary-foreground, #ffffff);
     --pb-radius: var(--radius, 14px);
+}
+
+:where([data-pb-block-id], .pb-root) {
     color: var(--pb-fg);
     font-family: inherit;
+}
+
+:where([data-pb-block-id], .pb-root),
+:where([data-pb-block-id], .pb-root) *,
+:where([data-pb-block-id], .pb-root) *::before,
+:where([data-pb-block-id], .pb-root) *::after {
+    box-sizing: border-box;
 }
 
 .pb-pill {

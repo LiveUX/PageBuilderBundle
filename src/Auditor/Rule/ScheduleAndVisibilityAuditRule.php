@@ -7,6 +7,7 @@ namespace LiveUX\PageBuilderBundle\Auditor\Rule;
 use DateTimeImmutable;
 use LiveUX\PageBuilderBundle\Attribute\AsPageAuditRule;
 use LiveUX\PageBuilderBundle\Contract\AutoFixableAuditRuleInterface;
+use LiveUX\PageBuilderBundle\Contract\BlockUpgraderInterface;
 use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Model\AuditIssue;
 use LiveUX\PageBuilderBundle\Model\BlockInstance;
@@ -70,7 +71,12 @@ final class ScheduleAndVisibilityAuditRule implements AutoFixableAuditRuleInterf
     {
         $updatedSlots = [];
         if ($depth < 6) {
+            $definedSlots = $this->resolveDefinedSlots($block);
             foreach ($block->slots as $slotName => $children) {
+                if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
+                    $updatedSlots[$slotName] = $children;
+                    continue;
+                }
                 $updatedSlots[$slotName] = array_map(
                     fn (BlockInstance $child): BlockInstance => $this->fixBlockTree($child, $issueCode, $blockId, $depth + 1),
                     $children,
@@ -208,8 +214,18 @@ final class ScheduleAndVisibilityAuditRule implements AutoFixableAuditRuleInterf
             return null;
         }
         $handler = $this->blockRegistry->get($block->type);
+        if (!$handler instanceof SlotContainerInterface) {
+            return null;
+        }
+        $effectiveBlock = $block;
+        if ($handler instanceof BlockUpgraderInterface) {
+            $meta = $this->blockRegistry->getMetadata($block->type);
+            if ($meta !== null && $block->schemaVersion < $meta->schemaVersion) {
+                $effectiveBlock = $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
+            }
+        }
 
-        return $handler instanceof SlotContainerInterface ? array_keys($handler->getSlotDefinitions($block)) : null;
+        return array_keys($handler->getSlotDefinitions($effectiveBlock));
     }
 
     /**

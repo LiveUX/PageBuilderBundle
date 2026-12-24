@@ -430,16 +430,16 @@ final class PageRenderer implements ResetInterface
             return $renderFn();
         }
 
-        $subtreeMeta = $this->collectSubtreeCacheMeta($block, $context);
-        if ($subtreeMeta === null) {
-            return $renderFn();
-        }
-
         $cacheKey = $this->buildBlockCacheKey($context->pageKey, $block, $context->position, $context->depth, $this->resolveVaryKey($handler, $context), $isFirst);
         if (array_key_exists($cacheKey, $warmFragments)) {
             $cacheHit = true;
 
             return $warmFragments[$cacheKey];
+        }
+
+        $subtreeMeta = $this->collectSubtreeCacheMeta($block, $context);
+        if ($subtreeMeta === null) {
+            return $renderFn();
         }
 
         $computed = false;
@@ -828,7 +828,7 @@ final class PageRenderer implements ResetInterface
             'depth' => $depth,
             'vary' => $varyKey,
             'first' => $isFirst,
-        ], JSON_THROW_ON_ERROR));
+        ], JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
 
         $key = 'liveux_pb_blk_' . $fingerprint;
         $bucket[$memoId] = $key;

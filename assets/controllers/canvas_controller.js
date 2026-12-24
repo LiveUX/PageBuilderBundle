@@ -1,6 +1,8 @@
 import { Controller } from '@hotwired/stimulus';
 import { getComponent } from '@symfony/ux-live-component';
 
+let lastActiveEditor = null;
+
 export default class extends Controller {
     static targets = ['block', 'menuModal'];
 
@@ -14,24 +16,42 @@ export default class extends Controller {
         this._pendingAction = Promise.resolve();
         this._copyOriginalLabel = '';
         this._beforeUnloadHandler = (event) => {
+            if (!this.element.isConnected) {
+                return;
+            }
             if (this.element.dataset.hasUnsaved === '1') {
                 event.preventDefault();
                 event.returnValue = '';
             }
         };
         this._turboBeforeVisitHandler = (event) => {
+            if (event.defaultPrevented || !this.element.isConnected || this.element.dataset.hasUnsaved !== '1') {
+                return;
+            }
             const msg = this.element.dataset.confirmUnsaved || 'You have unsaved changes. Leave this page anyway?';
-            if (this.element.dataset.hasUnsaved === '1' && !window.confirm(msg)) {
+            if (!window.confirm(msg)) {
                 event.preventDefault();
             }
         };
+        this._activateHandler = () => {
+            lastActiveEditor = this.element;
+        };
         this._keyHandler = (event) => this.onKeydown(event);
+        this.element.addEventListener('focusin', this._activateHandler);
+        this.element.addEventListener('pointerdown', this._activateHandler);
         window.addEventListener('beforeunload', this._beforeUnloadHandler);
         document.addEventListener('turbo:before-visit', this._turboBeforeVisitHandler);
         window.addEventListener('keydown', this._keyHandler);
     }
 
     disconnect() {
+        if (this._activateHandler) {
+            this.element.removeEventListener('focusin', this._activateHandler);
+            this.element.removeEventListener('pointerdown', this._activateHandler);
+        }
+        if (lastActiveEditor === this.element) {
+            lastActiveEditor = null;
+        }
         if (this._beforeUnloadHandler) {
             window.removeEventListener('beforeunload', this._beforeUnloadHandler);
         }
@@ -59,9 +79,37 @@ export default class extends Controller {
         this._prevFocusEl = null;
     }
 
+    _byId(id) {
+        if (!id) {
+            return null;
+        }
+        const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(id)
+            : id.replace(/([^\w-])/g, '\\$1');
+
+        return this.element.querySelector(`#${escaped}`);
+    }
+
     _visibleFocusables(root) {
         return Array.from(root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
             .filter((el) => el instanceof HTMLElement && el.offsetParent !== null);
+    }
+
+    _isVisibleModal(modal) {
+        if (!(modal instanceof Element)) {
+            return false;
+        }
+        if (modal.closest('[hidden], [aria-hidden="true"], [inert]') !== null) {
+            return false;
+        }
+        const style = window.getComputedStyle(modal);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+            return false;
+        }
+        if (style.display === 'contents') {
+            return Array.from(modal.children).some((child) => this._isVisibleModal(child));
+        }
+        return modal.getClientRects().length > 0;
     }
 
     menuModalTargetConnected(el) {
@@ -124,6 +172,13 @@ export default class extends Controller {
         const isTyping = target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
         const modalBackdrop = this.element.querySelector('.pb-menu-modal-backdrop');
 
+        // Do not hijack shortcuts, Escape, or Tab while another visible modal (e.g. SweetAlert, FileManager, Bootstrap, or another editor's modal) is open
+        const hasOtherModal = Array.from(document.querySelectorAll('[aria-modal="true"], dialog[open]'))
+            .some((modal) => modal !== modalBackdrop && !modal.contains(this.element) && this._isVisibleModal(modal));
+        if (hasOtherModal) {
+            return;
+        }
+
         if (modalBackdrop) {
             if (key === 'escape') {
                 event.preventDefault();
@@ -150,9 +205,13 @@ export default class extends Controller {
             return;
         }
 
-        // Do not hijack shortcuts or Escape while an external modal (e.g. FileManager, Bootstrap, SweetAlert) is open
-        const externalModal = document.querySelector('[aria-modal="true"], dialog[open]');
-        if (externalModal && !this.element.contains(externalModal)) {
+        // Ignore shortcuts when focus/target belongs to another mounted PageEditor instance
+        const activeNode = target instanceof Element ? target : (document.activeElement instanceof Element ? document.activeElement : null);
+        const owningEditor = activeNode?.closest('.pb-editor-root');
+        if (owningEditor && owningEditor !== this.element) {
+            return;
+        }
+        if (!owningEditor && document.querySelectorAll('.pb-editor-root').length > 1 && lastActiveEditor !== this.element) {
             return;
         }
 
@@ -173,6 +232,7 @@ export default class extends Controller {
         }
 
         if (key === 'escape' && !isTyping && this.element.querySelector('.pb-drawer-panel')) {
+            event.preventDefault();
             await this._callAction('selectBlock', { blockId: '' });
         }
     }
@@ -307,7 +367,7 @@ export default class extends Controller {
     async onImportJson(event) {
         const btn = event.currentTarget;
         const targetId = btn.dataset.sourceId;
-        const textarea = targetId ? document.getElementById(targetId) : null;
+        const textarea = this._byId(targetId);
         if (!textarea) {
             return;
         }
@@ -442,7 +502,7 @@ export default class extends Controller {
 
     async onSchedulePublish(event) {
         const sourceId = event.currentTarget.dataset.sourceId;
-        const input = sourceId ? document.getElementById(sourceId) : null;
+        const input = this._byId(sourceId);
         if (!input) {
             return;
         }
@@ -452,9 +512,9 @@ export default class extends Controller {
 
     async onCopyPage(event) {
         const btn = event.currentTarget;
-        const codeEl = btn.dataset.codeId ? document.getElementById(btn.dataset.codeId) : null;
-        const localeEl = btn.dataset.localeId ? document.getElementById(btn.dataset.localeId) : null;
-        const themeEl = btn.dataset.themeId ? document.getElementById(btn.dataset.themeId) : null;
+        const codeEl = this._byId(btn.dataset.codeId);
+        const localeEl = this._byId(btn.dataset.localeId);
+        const themeEl = this._byId(btn.dataset.themeId);
 
         await this._callAction('copyPage', {
             targetCode: String(codeEl?.value ?? ''),
@@ -483,7 +543,7 @@ export default class extends Controller {
     async onCopyText(event) {
         const btn = event.currentTarget;
         const sourceId = btn.dataset.copySource;
-        const input = sourceId ? document.getElementById(sourceId) : null;
+        const input = this._byId(sourceId);
         if (!input) {
             return;
         }
@@ -527,7 +587,7 @@ export default class extends Controller {
         const el = event.currentTarget;
         const blockId = el.dataset.blockId;
         const inputId = el.dataset.inputId;
-        const input = inputId ? document.getElementById(inputId) : null;
+        const input = this._byId(inputId);
         const name = String(input?.value ?? '').trim();
         if (!blockId || !name) {
             input?.focus();

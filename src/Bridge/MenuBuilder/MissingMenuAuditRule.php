@@ -6,6 +6,7 @@ namespace LiveUX\PageBuilderBundle\Bridge\MenuBuilder;
 
 use LiveUX\MenuBuilderBundle\Contract\MenuStorageInterface;
 use LiveUX\MenuBuilderBundle\Model\MenuDefinition;
+use LiveUX\PageBuilderBundle\Contract\BlockUpgraderInterface;
 use LiveUX\PageBuilderBundle\Contract\PageAuditRuleInterface;
 use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Model\AuditIssue;
@@ -95,8 +96,18 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterfa
             return null;
         }
         $handler = $this->blockRegistry->get($block->type);
+        if (!$handler instanceof SlotContainerInterface) {
+            return null;
+        }
+        $effectiveBlock = $block;
+        if ($handler instanceof BlockUpgraderInterface) {
+            $meta = $this->blockRegistry->getMetadata($block->type);
+            if ($meta !== null && $block->schemaVersion < $meta->schemaVersion) {
+                $effectiveBlock = $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
+            }
+        }
 
-        return $handler instanceof SlotContainerInterface ? array_keys($handler->getSlotDefinitions($block)) : null;
+        return array_keys($handler->getSlotDefinitions($effectiveBlock));
     }
 
     private function auditMenuBlock(?string $locale, BlockInstance $block): ?AuditIssue

@@ -34,6 +34,13 @@ final class FormBlock extends AbstractPageBlock
 {
     public const string CSRF_PREFIX = 'liveux_pb_form_';
 
+    /** @var list<array{name: string, label: string, type: string, placeholder: string, options: string, required: bool}> */
+    public const array DEFAULT_FIELDS = [
+        ['name' => 'name', 'label' => 'Full Name', 'type' => 'text', 'placeholder' => 'Jane Doe', 'options' => '', 'required' => true],
+        ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'placeholder' => 'jane@example.com', 'options' => '', 'required' => true],
+        ['name' => 'message', 'label' => 'Message', 'type' => 'textarea', 'placeholder' => 'How can we help?', 'options' => '', 'required' => true],
+    ];
+
     /** @var list<string> */
     private const array ALLOWED_TYPES = ['text', 'email', 'tel', 'textarea', 'select'];
 
@@ -67,18 +74,7 @@ final class FormBlock extends AbstractPageBlock
                 new FieldDefinition('placeholder', FieldType::TEXT, 'Placeholder', ''),
                 new FieldDefinition('options', FieldType::TEXT, 'Select Choices (comma-separated)', ''),
                 new FieldDefinition('required', FieldType::TOGGLE, 'Required', false),
-            ]);
-    }
-
-    public function getDefaultData(): array
-    {
-        return array_merge(parent::getDefaultData(), [
-            'fields' => [
-                ['name' => 'name', 'label' => 'Full Name', 'type' => 'text', 'placeholder' => 'Jane Doe', 'options' => '', 'required' => true],
-                ['name' => 'email', 'label' => 'Email Address', 'type' => 'email', 'placeholder' => 'jane@example.com', 'options' => '', 'required' => true],
-                ['name' => 'message', 'label' => 'Message', 'type' => 'textarea', 'placeholder' => 'How can we help?', 'options' => '', 'required' => true],
-            ],
-        ]);
+            ], self::DEFAULT_FIELDS);
     }
 
     public function resolve(BlockContext $context): array
@@ -119,7 +115,7 @@ final class FormBlock extends AbstractPageBlock
             if (!is_array($item) || count($out) >= 20) {
                 continue;
             }
-            $rawName = is_scalar($item['name'] ?? null) ? strtolower(trim((string) $item['name'])) : '';
+            $rawName = strtolower(trim(self::textScalar($item['name'] ?? null)));
             if (str_starts_with($rawName, '_pb_')) {
                 continue;
             }
@@ -129,19 +125,19 @@ final class FormBlock extends AbstractPageBlock
             }
             $usedNames[$name] = true;
 
-            $type = is_scalar($item['type'] ?? null) ? (string) $item['type'] : 'text';
+            $type = self::textScalar($item['type'] ?? null);
             if (!in_array($type, self::ALLOWED_TYPES, true)) {
                 $type = 'text';
             }
 
-            $rawOptions = is_scalar($item['options'] ?? null) ? (string) $item['options'] : '';
+            $rawOptions = self::textScalar($item['options'] ?? null);
             $options = array_values(array_filter(
                 array_map('trim', explode(',', $rawOptions)),
                 static fn (string $v): bool => $v !== '',
             ));
 
-            $label = is_scalar($item['label'] ?? null) ? trim((string) $item['label']) : '';
-            $placeholder = is_scalar($item['placeholder'] ?? null) ? trim((string) $item['placeholder']) : '';
+            $label = trim(self::textScalar($item['label'] ?? null));
+            $placeholder = trim(self::textScalar($item['placeholder'] ?? null));
             $req = $item['required'] ?? false;
             $out[] = [
                 'name' => $name,
@@ -154,6 +150,15 @@ final class FormBlock extends AbstractPageBlock
         }
 
         return $out;
+    }
+
+    private static function textScalar(mixed $value): string
+    {
+        if (is_string($value) || is_int($value) || (is_float($value) && is_finite($value))) {
+            return (string) $value;
+        }
+
+        return '';
     }
 
     public static function sanitizeName(string $raw, string $fallback): string

@@ -76,10 +76,11 @@ final class BlockIntegrityAuditRule implements PageAuditRuleInterface, ResetInte
         $handler = $this->blockRegistry->get($block->type);
         $meta = $this->blockRegistry->getMetadata($block->type);
         $data = $block->data;
+        $effectiveBlock = $block;
         if ($handler instanceof BlockUpgraderInterface && $meta !== null && $block->schemaVersion < $meta->schemaVersion) {
             $data = $handler->upgrade($data, $block->schemaVersion);
+            $effectiveBlock = $block->withUpgradedData($data, $meta->schemaVersion);
         }
-        $effectiveBlock = $data === $block->data ? $block : $block->withData($data);
 
         $fields = $this->schemaFieldsCache[$block->type]
             ??= $handler->getSchema()->getFields();

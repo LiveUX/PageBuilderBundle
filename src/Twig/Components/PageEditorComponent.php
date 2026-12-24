@@ -286,6 +286,8 @@ final class PageEditorComponent
         if (!in_array($this->viewport, ['desktop', 'tablet', 'mobile'], true)) {
             $this->viewport = 'desktop';
         }
+        $this->selectedBlockId = $this->normalizeBoundedId($this->selectedBlockId, 64);
+        $this->comparingRevisionId = $this->normalizeBoundedId($this->comparingRevisionId, 64);
         if ($this->editingMenuCode !== null) {
             $canEdit = ($this->authChecker === null || $this->authChecker->isGranted(PageBuilderPermissions::EDIT_DRAFT))
                 && $this->canEditMenus();
@@ -293,6 +295,17 @@ final class PageEditorComponent
                 $this->editingMenuCode = null;
             }
         }
+    }
+
+    private function normalizeBoundedId(?string $raw, int $max = 64): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        $clean = mb_substr(trim($raw), 0, $max);
+
+        return $clean !== '' ? $clean : null;
     }
 
     public function mount(string $page = 'home', string $locale = 'default', string $theme = 'default', string $channel = 'default'): void
@@ -633,7 +646,7 @@ final class PageEditorComponent
     public function selectBlock(#[LiveArg] ?string $blockId = null): void
     {
         $this->denyUnlessViewable();
-        $this->selectedBlockId = ($blockId !== null && $blockId !== '') ? $blockId : null;
+        $this->selectedBlockId = $this->normalizeBoundedId($blockId, 64);
     }
 
     #[LiveAction]
@@ -1078,7 +1091,7 @@ final class PageEditorComponent
             return;
         }
 
-        $decoded = json_decode($json, true);
+        $decoded = json_decode($json, true, 48);
         if (!is_array($decoded)) {
             $this->errorMessage = 'Invalid JSON format.';
 
@@ -1148,7 +1161,7 @@ final class PageEditorComponent
             $payload['meta'] = $meta;
         }
 
-        return json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        return json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
     }
 
     #[LiveAction]
@@ -1209,7 +1222,7 @@ final class PageEditorComponent
             $doc = $this->pageManager->publish(
                 key: $this->pageKey(),
                 publishedBy: $this->currentUsername(),
-                note: $note,
+                note: mb_substr(trim($note), 0, 255),
                 draftBlocks: $this->getBlockInstances(),
                 expectedVersion: $this->version,
                 meta: $this->getPageMeta(),
@@ -1251,7 +1264,7 @@ final class PageEditorComponent
             }
         }
 
-        $encodedPreview = json_encode($sanitizedRaw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $encodedPreview = json_encode($sanitizedRaw, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         if (strlen($encodedPreview) > self::MAX_BLOCKS_JSON_BYTES) {
             $this->errorMessage = 'Page payload exceeds the 1 MB safety limit.';
 
@@ -1361,8 +1374,13 @@ final class PageEditorComponent
         }
 
         if ($type === FieldType::NUMBER->value) {
-            $intVal = (int) $value;
             $def = $this->findSchemaFieldDefinition($blockType, $field, $subField);
+            if (is_numeric($value) && is_finite((float) $value)) {
+                $f = (float) $value;
+                $intVal = $f >= (float) PHP_INT_MAX ? PHP_INT_MAX : ($f <= (float) PHP_INT_MIN ? PHP_INT_MIN : (int) $f);
+            } else {
+                $intVal = ($def !== null && is_int($def->default)) ? $def->default : 0;
+            }
             if ($def !== null) {
                 $min = $def->options['min'] ?? null;
                 $max = $def->options['max'] ?? null;
@@ -1482,7 +1500,15 @@ final class PageEditorComponent
         if ($this->blockRegistry->has($block->type)) {
             $handler = $this->blockRegistry->get($block->type);
             if ($handler instanceof SlotContainerInterface) {
-                return $handler->getSlotDefinitions($block);
+                $effectiveBlock = $block;
+                if ($handler instanceof BlockUpgraderInterface) {
+                    $meta = $this->blockRegistry->getMetadata($block->type);
+                    if ($meta !== null && $block->schemaVersion < $meta->schemaVersion) {
+                        $effectiveBlock = $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
+                    }
+                }
+
+                return $handler->getSlotDefinitions($effectiveBlock);
             }
         }
 
@@ -1622,8 +1648,16 @@ final class PageEditorComponent
 
         $type = is_string($raw['type'] ?? null) ? $raw['type'] : '';
         $rawData = is_array($raw['data'] ?? null) ? $raw['data'] : [];
+        $schemaVersion = $flatInstance->schemaVersion;
         if ($this->blockRegistry->has($type)) {
-            $rawData = $this->blockRegistry->get($type)->getSchema()->sanitizeData($rawData);
+            $handler = $this->blockRegistry->get($type);
+            $meta = $this->blockRegistry->getMetadata($type);
+            if ($handler instanceof BlockUpgraderInterface && $meta !== null && $schemaVersion < $meta->schemaVersion) {
+                $rawData = $handler->upgrade($rawData, $schemaVersion);
+                $schemaVersion = $meta->schemaVersion;
+                $raw['v'] = $schemaVersion;
+            }
+            $rawData = $handler->getSchema()->sanitizeData($rawData);
         }
         if ($type === 'core.raw_html' && !$canUseRawHtml) {
             $rawData['mode'] = 'sanitized';
@@ -1636,7 +1670,7 @@ final class PageEditorComponent
             return $raw;
         }
 
-        $raw['slots'] = $this->sanitizeImportedSlotMap($type, $flatInstance->withData($rawData), $rawSlots, $canUseRawHtml, $depth, $seenIds, $totalBlocks);
+        $raw['slots'] = $this->sanitizeImportedSlotMap($type, $flatInstance->withUpgradedData($rawData, $schemaVersion), $rawSlots, $canUseRawHtml, $depth, $seenIds, $totalBlocks);
 
         return $raw;
     }
@@ -1777,7 +1811,7 @@ final class PageEditorComponent
         $normalizedBlocks = array_values($blocks);
         $nextJson = json_encode(
             $normalizedBlocks,
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
         );
         if ($enforceSizeLimit && strlen($nextJson) > self::MAX_BLOCKS_JSON_BYTES) {
             $this->lastWriteFailed = true;
@@ -1890,7 +1924,7 @@ final class PageEditorComponent
      */
     private function writeUndoStack(array $stack): void
     {
-        $this->undoStackJson = json_encode(array_values($stack), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $this->undoStackJson = json_encode(array_values($stack), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
     }
 
     private function pushUndoSnapshot(string $snapshotJson): void
@@ -1915,10 +1949,10 @@ final class PageEditorComponent
             $estimatedBytes -= strlen($dropped) + 4;
         }
 
-        $encoded = json_encode(array_values($stack), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $encoded = json_encode(array_values($stack), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         while ($stack !== [] && strlen($encoded) > self::MAX_UNDO_BYTES) {
             array_shift($stack);
-            $encoded = json_encode(array_values($stack), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $encoded = json_encode(array_values($stack), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         }
 
         $this->undoStackJson = $encoded;

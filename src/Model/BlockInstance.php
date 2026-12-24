@@ -87,12 +87,14 @@ final readonly class BlockInstance
             $schedule['endAt'] = is_string($endAt) && trim($endAt) !== '' ? trim($endAt) : null;
         }
 
+        $rawId = is_string($raw['id'] ?? null) ? trim($raw['id']) : '';
+
         return new self(
-            id: is_string($raw['id'] ?? null) && $raw['id'] !== '' ? mb_substr($raw['id'], 0, 64) : 'blk_' . bin2hex(random_bytes(5)),
+            id: $rawId !== '' ? mb_substr($rawId, 0, 64) : 'blk_' . bin2hex(random_bytes(5)),
             type: is_string($raw['type'] ?? null) ? mb_substr($raw['type'], 0, 120) : 'core.unknown',
             schemaVersion: is_int($raw['v'] ?? null) ? $raw['v'] : (is_int($raw['schemaVersion'] ?? null) ? $raw['schemaVersion'] : 1),
             active: self::toBool($raw['active'] ?? true, true),
-            data: is_array($raw['data'] ?? null) ? $raw['data'] : [],
+            data: is_array($raw['data'] ?? null) ? self::normalizeData($raw['data']) : [],
             slots: $slots,
             style: self::normalizeStyle($raw['style'] ?? null),
             visibility: self::normalizeVisibility($raw['visibility'] ?? null),
@@ -101,6 +103,35 @@ final readonly class BlockInstance
             globalRef: is_string($raw['globalRef'] ?? null) && $raw['globalRef'] !== '' ? $raw['globalRef'] : null,
             note: is_string($raw['note'] ?? null) ? $raw['note'] : '',
         );
+    }
+
+    /**
+     * Strips non-finite floats (INF/-INF/NAN from JSON 1e309) and non-JSON types so encoding never crashes.
+     *
+     * @param array<mixed> $data
+     *
+     * @return array<mixed>
+     */
+    private static function normalizeData(array $data, int $depth = 0): array
+    {
+        if ($depth >= 32) {
+            return [];
+        }
+
+        $clean = [];
+        foreach ($data as $k => $v) {
+            if (is_array($v)) {
+                $clean[$k] = self::normalizeData($v, $depth + 1);
+            } elseif (is_float($v)) {
+                $clean[$k] = is_finite($v) ? $v : null;
+            } elseif (is_string($v) || is_int($v) || is_bool($v) || $v === null) {
+                $clean[$k] = $v;
+            } else {
+                $clean[$k] = null;
+            }
+        }
+
+        return $clean;
     }
 
     private static function toBool(mixed $value, bool $default): bool
@@ -123,7 +154,7 @@ final readonly class BlockInstance
      */
     public static function sanitizeStyleValue(mixed $value): ?string
     {
-        if (!is_scalar($value)) {
+        if (!is_string($value) && !is_int($value) && !(is_float($value) && is_finite($value))) {
             return null;
         }
 
@@ -205,6 +236,27 @@ final readonly class BlockInstance
             id: $this->id,
             type: $this->type,
             schemaVersion: $this->schemaVersion,
+            active: $this->active,
+            data: $data,
+            slots: $this->slots,
+            style: $this->style,
+            visibility: $this->visibility,
+            schedule: $this->schedule,
+            locked: $this->locked,
+            globalRef: $this->globalRef,
+            note: $this->note,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    public function withUpgradedData(array $data, int $schemaVersion): self
+    {
+        return new self(
+            id: $this->id,
+            type: $this->type,
+            schemaVersion: $schemaVersion,
             active: $this->active,
             data: $data,
             slots: $this->slots,

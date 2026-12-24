@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LiveUX\PageBuilderBundle\Auditor\Rule;
 
 use LiveUX\PageBuilderBundle\Attribute\AsPageAuditRule;
+use LiveUX\PageBuilderBundle\Contract\BlockUpgraderInterface;
 use LiveUX\PageBuilderBundle\Contract\PageAuditRuleInterface;
 use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Experiment\VariantAssigner;
@@ -77,8 +78,18 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
             return null;
         }
         $handler = $this->blockRegistry->get($block->type);
+        if (!$handler instanceof SlotContainerInterface) {
+            return null;
+        }
+        $effectiveBlock = $block;
+        if ($handler instanceof BlockUpgraderInterface) {
+            $meta = $this->blockRegistry->getMetadata($block->type);
+            if ($meta !== null && $block->schemaVersion < $meta->schemaVersion) {
+                $effectiveBlock = $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
+            }
+        }
 
-        return $handler instanceof SlotContainerInterface ? array_keys($handler->getSlotDefinitions($block)) : null;
+        return array_keys($handler->getSlotDefinitions($effectiveBlock));
     }
 
     /**
@@ -98,6 +109,7 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
             return;
         }
 
+        $activeCount = 0;
         foreach ($slides as $idx => $slide) {
             if (!is_array($slide)) {
                 continue;
@@ -106,6 +118,7 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
             if (!$isActive) {
                 continue;
             }
+            ++$activeCount;
             $hasImage = self::scalarString($slide['desktopImage'] ?? null) !== '';
             $hasMobileImage = self::scalarString($slide['mobileImage'] ?? null) !== '';
             $hasTitle = self::scalarString($slide['title'] ?? null) !== '';
@@ -141,6 +154,15 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
                 );
             }
         }
+
+        if ($activeCount === 0) {
+            $issues[] = new AuditIssue(
+                severity: AuditIssue::SEVERITY_INFO,
+                code: self::CODE_EMPTY_BLOCK,
+                message: 'Hero slider has no active slides configured.',
+                blockId: $block->id,
+            );
+        }
     }
 
     /**
@@ -149,11 +171,12 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
     private function auditImageBanner(BlockInstance $block, array &$issues): void
     {
         $desktopImage = self::scalarString($block->data['desktopImage'] ?? null);
-        if ($desktopImage === '') {
+        $mobileImage = self::scalarString($block->data['mobileImage'] ?? null);
+        if ($desktopImage === '' && $mobileImage === '') {
             $issues[] = new AuditIssue(
                 severity: AuditIssue::SEVERITY_INFO,
                 code: self::CODE_EMPTY_BLOCK,
-                message: 'Image banner has no desktop image configured.',
+                message: 'Image banner has no desktop or mobile image configured.',
                 blockId: $block->id,
             );
 
@@ -166,7 +189,7 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
             $issues[] = new AuditIssue(
                 severity: AuditIssue::SEVERITY_WARNING,
                 code: self::CODE_MISSING_ALT,
-                message: 'Image banner defines a desktop image without alt text or caption.',
+                message: 'Image banner defines an image without alt text or caption.',
                 blockId: $block->id,
             );
         }
@@ -218,12 +241,12 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
      */
     private function auditAbTest(BlockInstance $block, array &$issues, array &$seenAbKeys): void
     {
-        $rawKey = self::scalarString($block->data['experimentKey'] ?? null);
-        if ($rawKey === '') {
-            return;
-        }
+        $rawValue = array_key_exists('experimentKey', $block->data) ? $block->data['experimentKey'] : 'hero_test';
+        $rawKey = (is_string($rawValue) || is_int($rawValue) || (is_float($rawValue) && is_finite($rawValue)))
+            ? trim((string) $rawValue)
+            : 'hero_test';
+        $experimentKey = VariantAssigner::sanitizeKey($rawKey !== '' ? $rawKey : 'exp_' . $block->id);
 
-        $experimentKey = VariantAssigner::sanitizeKey($rawKey);
         if (isset($seenAbKeys[$experimentKey])) {
             $issues[] = new AuditIssue(
                 severity: AuditIssue::SEVERITY_WARNING,
@@ -240,6 +263,10 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
 
     private static function scalarString(mixed $value): string
     {
-        return is_scalar($value) ? trim((string) $value) : '';
+        if (is_string($value) || is_int($value) || (is_float($value) && is_finite($value))) {
+            return trim((string) $value);
+        }
+
+        return '';
     }
 }

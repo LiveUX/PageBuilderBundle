@@ -45,7 +45,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 final class PageBuilderBundle extends AbstractBundle
 {
-    public const string VERSION = '0.1.2';
+    public const string VERSION = '0.1.3';
 
     protected string $extensionAlias = Configuration::ALIAS;
 

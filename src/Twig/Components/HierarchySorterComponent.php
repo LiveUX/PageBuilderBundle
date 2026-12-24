@@ -58,9 +58,7 @@ final class HierarchySorterComponent
         if (mb_strlen($this->search) > 100) {
             $this->search = mb_substr($this->search, 0, 100);
         }
-        if ($this->parentId !== null && mb_strlen($this->parentId) > 128) {
-            $this->parentId = mb_substr($this->parentId, 0, 128);
-        }
+        $this->parentId = $this->normalizeId($this->parentId);
     }
 
     /**
@@ -73,6 +71,7 @@ final class HierarchySorterComponent
             return [];
         }
 
+        $this->parentId = $this->normalizeId($this->parentId);
         $nodes = $this->registry->get($this->provider)->getNodes($this->parentId);
         $query = mb_strtolower(mb_substr(trim($this->search), 0, 100));
 
@@ -98,6 +97,8 @@ final class HierarchySorterComponent
             return [];
         }
 
+        $this->parentId = $this->normalizeId($this->parentId);
+
         return $this->registry->get($this->provider)->getBreadcrumbs($this->parentId);
     }
 
@@ -122,8 +123,7 @@ final class HierarchySorterComponent
     public function drillInto(#[LiveArg] string $nodeId): void
     {
         $this->denyUnlessViewable();
-        $cleanId = mb_substr(trim($nodeId), 0, 128);
-        $this->parentId = $cleanId !== '' ? $cleanId : null;
+        $this->parentId = $this->normalizeId($nodeId);
         $this->search = '';
     }
 
@@ -131,8 +131,7 @@ final class HierarchySorterComponent
     public function goToParent(#[LiveArg] ?string $parentId = null): void
     {
         $this->denyUnlessViewable();
-        $cleanId = $parentId !== null ? mb_substr(trim($parentId), 0, 128) : '';
-        $this->parentId = $cleanId !== '' ? $cleanId : null;
+        $this->parentId = $this->normalizeId($parentId);
         $this->search = '';
     }
 
@@ -147,11 +146,8 @@ final class HierarchySorterComponent
             return;
         }
 
-        $cleanIds = array_slice(
-            array_values(array_filter(array_map(static fn (mixed $v): string => is_scalar($v) ? (string) $v : '', $orderedIds), static fn (string $v): bool => $v !== '')),
-            0,
-            500,
-        );
+        $this->parentId = $this->normalizeId($this->parentId);
+        $cleanIds = $this->normalizeIdList($orderedIds);
         if ($cleanIds === []) {
             return;
         }
@@ -169,8 +165,14 @@ final class HierarchySorterComponent
             return;
         }
 
-        $this->registry->get($this->provider)->toggleVisibility($nodeId, $visible);
-        $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'visibility', $this->parentId, [$nodeId]));
+        $cleanId = $this->normalizeId($nodeId);
+        if ($cleanId === null) {
+            return;
+        }
+
+        $this->parentId = $this->normalizeId($this->parentId);
+        $this->registry->get($this->provider)->toggleVisibility($cleanId, $visible);
+        $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'visibility', $this->parentId, [$cleanId]));
         $this->flashMessage = $visible ? 'Item is now visible.' : 'Item is now hidden.';
     }
 
@@ -185,14 +187,8 @@ final class HierarchySorterComponent
             return;
         }
 
-        $affected = array_slice(
-            array_values(array_unique(array_filter(
-                array_map(static fn (mixed $id): string => is_scalar($id) ? trim((string) $id) : '', $nodeIds),
-                static fn (string $id): bool => $id !== '',
-            ))),
-            0,
-            500,
-        );
+        $this->parentId = $this->normalizeId($this->parentId);
+        $affected = $this->normalizeIdList($nodeIds);
         if ($affected === []) {
             return;
         }
@@ -218,14 +214,20 @@ final class HierarchySorterComponent
             return;
         }
 
+        $cleanId = $this->normalizeId($nodeId);
+        if ($cleanId === null) {
+            return;
+        }
+
         $meta = $this->getProviderMeta();
         if ($meta === null || !$meta['supportsCoverEdit']) {
             return;
         }
 
+        $this->parentId = $this->normalizeId($this->parentId);
         $cleanPath = $this->sanitizeCoverImagePath($imagePath);
-        $this->registry->get($this->provider)->updateCoverImage($nodeId, $cleanPath);
-        $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'cover_image', $this->parentId, [$nodeId]));
+        $this->registry->get($this->provider)->updateCoverImage($cleanId, $cleanPath);
+        $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'cover_image', $this->parentId, [$cleanId]));
         $this->flashMessage = 'Cover image updated.';
     }
 
@@ -237,8 +239,8 @@ final class HierarchySorterComponent
             return;
         }
 
-        $cleanId = trim($nodeId);
-        if ($cleanId === '') {
+        $cleanId = $this->normalizeId($nodeId);
+        if ($cleanId === null) {
             return;
         }
 
@@ -246,7 +248,7 @@ final class HierarchySorterComponent
         if ($meta === null || !$meta['supportsReparenting']) {
             return;
         }
-        $targetParent = ($newParentId !== null && trim($newParentId) !== '') ? trim($newParentId) : null;
+        $targetParent = $this->normalizeId($newParentId);
         if ($targetParent === $cleanId) {
             return;
         }
@@ -263,6 +265,40 @@ final class HierarchySorterComponent
         $this->flashMessage = 'Item moved.';
     }
 
+    private function normalizeId(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+
+        $clean = mb_substr(trim($raw), 0, 128);
+
+        return $clean !== '' ? $clean : null;
+    }
+
+    /**
+     * @param array<mixed> $ids
+     * @return list<string>
+     */
+    private function normalizeIdList(array $ids): array
+    {
+        $clean = [];
+        foreach ($ids as $raw) {
+            if (!is_string($raw) && !is_int($raw) && !(is_float($raw) && is_finite($raw))) {
+                continue;
+            }
+            $id = $this->normalizeId((string) $raw);
+            if ($id !== null) {
+                $clean[$id] = $id;
+                if (count($clean) >= 500) {
+                    break;
+                }
+            }
+        }
+
+        return array_values($clean);
+    }
+
     private function sanitizeCoverImagePath(?string $imagePath): ?string
     {
         if ($imagePath === null) {
@@ -270,7 +306,7 @@ final class HierarchySorterComponent
         }
 
         $trimmed = trim($imagePath);
-        if ($trimmed === '' || preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
+        if ($trimmed === '' || strlen($trimmed) > 2048 || preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
             return null;
         }
 

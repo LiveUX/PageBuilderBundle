@@ -12,6 +12,7 @@
     {% set audit = this.auditReport %}
     {% set selectedSchema = this.selectedBlockSchema %}
     {% set undoCount = this.undoCount %}
+    {% set editorUid = (page ~ '-' ~ locale ~ '-' ~ theme ~ '-' ~ channel)|replace({':': '-', '/': '-', ' ': '-'}) %}
 
     <div class="pb-crumb-bar">
         <div class="pb-crumb-path">
@@ -89,7 +90,7 @@
                     <button
                         type="button"
                         class="pb-btn"
-                        data-copy-source="pb-preview-url-{{ page }}"
+                        data-copy-source="pb-preview-url-{{ editorUid }}"
                         data-copied-label="{{ pb_trans('page_builder.copied', 'Copied!') }}"
                         data-action="click->liveux--page-builder--canvas#onCopyText"
                     >
@@ -100,7 +101,7 @@
                     </a>
                 </div>
             </div>
-            <input id="pb-preview-url-{{ page }}" type="text" class="pb-input" value="{{ previewUrl }}" readonly aria-label="{{ pb_trans('page_builder.preview_link_ready', 'Shareable Preview URL') }}" />
+            <input id="pb-preview-url-{{ editorUid }}" type="text" class="pb-input" value="{{ previewUrl }}" readonly aria-label="{{ pb_trans('page_builder.preview_link_ready', 'Shareable Preview URL') }}" />
         </section>
     {% endif %}
 
@@ -113,9 +114,9 @@
             </div>
             <div class="pb-utility-grid">
                 <div class="pb-field">
-                    <label for="pb-seo-title-{{ page }}">{{ pb_trans('page_builder.seo_title', 'Meta Title') }}</label>
+                    <label for="pb-seo-title-{{ editorUid }}">{{ pb_trans('page_builder.seo_title', 'Meta Title') }}</label>
                     <input
-                        id="pb-seo-title-{{ page }}"
+                        id="pb-seo-title-{{ editorUid }}"
                         type="text"
                         class="pb-input"
                         maxlength="160"
@@ -126,10 +127,10 @@
                     />
                 </div>
                 <div class="pb-field">
-                    <label for="pb-seo-og-image-{{ page }}">{{ pb_trans('page_builder.seo_og_image', 'Social Share Image (og:image)') }}</label>
+                    <label for="pb-seo-og-image-{{ editorUid }}">{{ pb_trans('page_builder.seo_og_image', 'Social Share Image (og:image)') }}</label>
                     <div class="pb-media-input-row">
                         <input
-                            id="pb-seo-og-image-{{ page }}"
+                            id="pb-seo-og-image-{{ editorUid }}"
                             type="text"
                             class="pb-input"
                             maxlength="500"
@@ -142,9 +143,9 @@
                     </div>
                 </div>
                 <div class="pb-field pb-utility-span">
-                    <label for="pb-seo-description-{{ page }}">{{ pb_trans('page_builder.seo_description', 'Meta Description') }}</label>
+                    <label for="pb-seo-description-{{ editorUid }}">{{ pb_trans('page_builder.seo_description', 'Meta Description') }}</label>
                     <textarea
-                        id="pb-seo-description-{{ page }}"
+                        id="pb-seo-description-{{ editorUid }}"
                         class="pb-textarea"
                         maxlength="320"
                         placeholder="{{ pb_trans('page_builder.seo_description_placeholder', 'Concise summary for search engines and social previews (120–160 chars)') }}"
@@ -173,7 +174,7 @@
             </div>
             <div class="pb-utility-inline">
                 <input
-                    id="pb-schedule-input-{{ page }}"
+                    id="pb-schedule-input-{{ editorUid }}"
                     type="datetime-local"
                     class="pb-input"
                     value="{{ scheduledAt|default('') }}"
@@ -182,7 +183,7 @@
                 <button
                     type="button"
                     class="pb-btn pb-btn-primary"
-                    data-source-id="pb-schedule-input-{{ page }}"
+                    data-source-id="pb-schedule-input-{{ editorUid }}"
                     data-action="click->liveux--page-builder--canvas#onSchedulePublish"
                 >
                     ⏰ {{ pb_trans('page_builder.schedule_btn', 'Schedule Publish') }}
@@ -210,25 +211,25 @@
             </div>
             <div class="pb-utility-grid pb-utility-grid-3">
                 <div class="pb-field">
-                    <label for="pb-copy-code-{{ page }}">{{ pb_trans('page_builder.target_code', 'Target Page Code') }}</label>
-                    <input id="pb-copy-code-{{ page }}" type="text" class="pb-input" value="{{ page }}_copy" placeholder="e.g. summer_sale" />
+                    <label for="pb-copy-code-{{ editorUid }}">{{ pb_trans('page_builder.target_code', 'Target Page Code') }}</label>
+                    <input id="pb-copy-code-{{ editorUid }}" type="text" class="pb-input" value="{{ page }}_copy" placeholder="e.g. summer_sale" />
                 </div>
                 <div class="pb-field">
-                    <label for="pb-copy-locale-{{ page }}">{{ pb_trans('page_builder.target_locale', 'Target Locale') }}</label>
-                    <input id="pb-copy-locale-{{ page }}" type="text" class="pb-input" value="{{ locale }}" placeholder="default" />
+                    <label for="pb-copy-locale-{{ editorUid }}">{{ pb_trans('page_builder.target_locale', 'Target Locale') }}</label>
+                    <input id="pb-copy-locale-{{ editorUid }}" type="text" class="pb-input" value="{{ locale }}" placeholder="default" />
                 </div>
                 <div class="pb-field">
-                    <label for="pb-copy-theme-{{ page }}">{{ pb_trans('page_builder.target_theme', 'Target Theme') }}</label>
-                    <input id="pb-copy-theme-{{ page }}" type="text" class="pb-input" value="{{ theme }}" placeholder="default" />
+                    <label for="pb-copy-theme-{{ editorUid }}">{{ pb_trans('page_builder.target_theme', 'Target Theme') }}</label>
+                    <input id="pb-copy-theme-{{ editorUid }}" type="text" class="pb-input" value="{{ theme }}" placeholder="default" />
                 </div>
             </div>
             <div>
                 <button
                     type="button"
                     class="pb-btn pb-btn-primary"
-                    data-code-id="pb-copy-code-{{ page }}"
-                    data-locale-id="pb-copy-locale-{{ page }}"
-                    data-theme-id="pb-copy-theme-{{ page }}"
+                    data-code-id="pb-copy-code-{{ editorUid }}"
+                    data-locale-id="pb-copy-locale-{{ editorUid }}"
+                    data-theme-id="pb-copy-theme-{{ editorUid }}"
                     data-action="click->liveux--page-builder--canvas#onCopyPage"
                 >
                     ⧉ {{ pb_trans('page_builder.copy_page_btn', 'Create Page Copy') }}
@@ -319,7 +320,7 @@
                     <button
                         type="button"
                         class="pb-btn pb-btn-primary"
-                        data-source-id="pb-json-io-{{ page }}"
+                        data-source-id="pb-json-io-{{ editorUid }}"
                         data-action="click->liveux--page-builder--canvas#onImportJson"
                     >
                         {{ pb_trans('page_builder.import_json', 'Import JSON') }}
@@ -327,7 +328,7 @@
                     <button type="button" class="pb-mini-btn" data-action="live#action" data-live-action-param="toggleJson">✕ {{ pb_trans('page_builder.close', 'Close') }}</button>
                 </div>
             </div>
-            <textarea id="pb-json-io-{{ page }}" class="pb-textarea pb-json-textarea" aria-label="{{ pb_trans('page_builder.json_io', 'Export / Import Page JSON') }}">{{ this.exportJson }}</textarea>
+            <textarea id="pb-json-io-{{ editorUid }}" class="pb-textarea pb-json-textarea" aria-label="{{ pb_trans('page_builder.json_io', 'Export / Import Page JSON') }}">{{ this.exportJson }}</textarea>
         </section>
     {% endif %}
 
@@ -499,7 +500,7 @@
         </div>
 
         {% if selectedSchema %}
-            <aside class="pb-drawer-panel" id="pb-drawer-{{ selectedSchema.block.id }}-r{{ stateRevision }}" aria-label="{{ selectedSchema.label }} — {{ pb_trans('page_builder.settings', 'Settings') }}">
+            <aside class="pb-drawer-panel" id="pb-drawer-{{ editorUid }}-{{ selectedSchema.block.id }}-r{{ stateRevision }}" aria-label="{{ selectedSchema.label }} — {{ pb_trans('page_builder.settings', 'Settings') }}">
                 {% if selectedSchema.parentId %}
                     <button
                         type="button"
@@ -518,7 +519,7 @@
                 </div>
 
                 {% if selectedSchema.settingsTemplate|default(null) %}
-                    {{ include(selectedSchema.settingsTemplate, { block: selectedSchema.block, schema: selectedSchema }) }}
+                    {{ include(selectedSchema.settingsTemplate, { block: selectedSchema.block, schema: selectedSchema, editorUid: editorUid }) }}
                 {% endif %}
 
                 {% for field in selectedSchema.fields %}
@@ -526,10 +527,10 @@
                     {% if field.type == 'media' %}
                         {% set mediaVal = val is iterable ? '' : val %}
                         <div class="pb-field">
-                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <label for="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <div class="pb-media-input-row">
                                 <input
-                                    id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                    id="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}"
                                     type="text"
                                     class="pb-input"
                                     value="{{ mediaVal }}"
@@ -550,9 +551,10 @@
                         </div>
                     {% elseif field.type == 'entity_picker' and this.pickerAvailable(field.options.refType|default('')) %}
                         <div class="pb-field">
-                            <label for="pb-picker-input-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <label for="pb-picker-input-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <twig:LiveUX:PageBuilder:EntityPicker
-                                key="pb-picker-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                key="pb-picker-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                idPrefix="{{ editorUid }}"
                                 refType="{{ field.options.refType }}"
                                 blockId="{{ selectedSchema.block.id }}"
                                 field="{{ field.name }}"
@@ -562,9 +564,9 @@
                         </div>
                     {% elseif field.type in ['text', 'link', 'entity_picker'] or (field.type == 'color_token' and field.options.choices|default({}) is empty) %}
                         <div class="pb-field">
-                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <label for="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <input
-                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                id="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}"
                                 type="text"
                                 class="pb-input"
                                 value="{{ field.type == 'entity_picker' ? this.pickerValue(val)|replace({',': ', '}) : (val is iterable ? '' : val) }}"
@@ -576,9 +578,9 @@
                         </div>
                     {% elseif field.type == 'number' %}
                         <div class="pb-field">
-                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <label for="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <input
-                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                id="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}"
                                 type="number"
                                 class="pb-input"
                                 value="{{ val is iterable ? 0 : val }}"
@@ -592,9 +594,9 @@
                         </div>
                     {% elseif field.type == 'datetime' %}
                         <div class="pb-field">
-                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <label for="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <input
-                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                id="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}"
                                 type="datetime-local"
                                 class="pb-input"
                                 value="{{ val is iterable ? '' : val }}"
@@ -618,9 +620,9 @@
                         </label>
                     {% elseif field.type in ['textarea', 'rich_text', 'code'] %}
                         <div class="pb-field">
-                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <label for="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <textarea
-                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                id="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}"
                                 class="pb-textarea"
                                 data-block-id="{{ selectedSchema.block.id }}"
                                 data-field-name="{{ field.name }}"
@@ -630,9 +632,9 @@
                         </div>
                     {% elseif field.type == 'select' or field.type == 'color_token' %}
                         <div class="pb-field">
-                            <label for="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
+                            <label for="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}">{{ field.label }}</label>
                             <select
-                                id="pb-field-{{ selectedSchema.block.id }}-{{ field.name }}"
+                                id="pb-field-{{ editorUid }}-{{ selectedSchema.block.id }}-{{ field.name }}"
                                 class="pb-input"
                                 data-block-id="{{ selectedSchema.block.id }}"
                                 data-field-name="{{ field.name }}"
@@ -671,7 +673,7 @@
                                         <div class="pb-repeater-body">
                                             {% for sub in field.children|default([]) %}
                                                 {% set subVal = repItem[sub.name] is defined ? repItem[sub.name] : sub.default %}
-                                                {% set repInputId = 'pb-rep-' ~ selectedSchema.block.id ~ '-' ~ field.name ~ '-' ~ itemIdx ~ '-' ~ sub.name %}
+                                                {% set repInputId = 'pb-rep-' ~ editorUid ~ '-' ~ selectedSchema.block.id ~ '-' ~ field.name ~ '-' ~ itemIdx ~ '-' ~ sub.name %}
                                                 {% if sub.type == 'toggle' %}
                                                     <label class="pb-toggle-row">
                                                         <input
@@ -875,9 +877,9 @@
                             <span>{{ pb_trans('page_builder.show_on_mobile', 'Show on Mobile') }}</span>
                         </label>
                         <div class="pb-field">
-                            <label for="pb-meta-{{ selectedSchema.block.id }}-role">{{ pb_trans('page_builder.audience_role', 'Audience / Role') }}</label>
+                            <label for="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-role">{{ pb_trans('page_builder.audience_role', 'Audience / Role') }}</label>
                             <input
-                                id="pb-meta-{{ selectedSchema.block.id }}-role"
+                                id="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-role"
                                 type="text"
                                 class="pb-input"
                                 value="{{ selectedSchema.block.visibility.role|default('') }}"
@@ -889,9 +891,9 @@
                             />
                         </div>
                         <div class="pb-field">
-                            <label for="pb-meta-{{ selectedSchema.block.id }}-utm">{{ pb_trans('page_builder.utm_targeting', 'UTM / Query Condition') }}</label>
+                            <label for="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-utm">{{ pb_trans('page_builder.utm_targeting', 'UTM / Query Condition') }}</label>
                             <input
-                                id="pb-meta-{{ selectedSchema.block.id }}-utm"
+                                id="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-utm"
                                 type="text"
                                 class="pb-input"
                                 value="{{ selectedSchema.block.visibility.utm|default('') }}"
@@ -903,9 +905,9 @@
                             />
                         </div>
                         <div class="pb-field">
-                            <label for="pb-meta-{{ selectedSchema.block.id }}-startAt">{{ pb_trans('page_builder.schedule_start', 'Schedule Start (YYYY-MM-DD)') }}</label>
+                            <label for="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-startAt">{{ pb_trans('page_builder.schedule_start', 'Schedule Start (YYYY-MM-DD)') }}</label>
                             <input
-                                id="pb-meta-{{ selectedSchema.block.id }}-startAt"
+                                id="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-startAt"
                                 type="date"
                                 class="pb-input"
                                 value="{{ selectedSchema.block.schedule.startAt|default('')|slice(0, 10) }}"
@@ -916,9 +918,9 @@
                             />
                         </div>
                         <div class="pb-field">
-                            <label for="pb-meta-{{ selectedSchema.block.id }}-endAt">{{ pb_trans('page_builder.schedule_end', 'Schedule End (YYYY-MM-DD)') }}</label>
+                            <label for="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-endAt">{{ pb_trans('page_builder.schedule_end', 'Schedule End (YYYY-MM-DD)') }}</label>
                             <input
-                                id="pb-meta-{{ selectedSchema.block.id }}-endAt"
+                                id="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-endAt"
                                 type="date"
                                 class="pb-input"
                                 value="{{ selectedSchema.block.schedule.endAt|default('')|slice(0, 10) }}"
@@ -929,9 +931,9 @@
                             />
                         </div>
                         <div class="pb-field">
-                            <label for="pb-meta-{{ selectedSchema.block.id }}-note">{{ pb_trans('page_builder.editorial_note', 'Editorial Note') }}</label>
+                            <label for="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-note">{{ pb_trans('page_builder.editorial_note', 'Editorial Note') }}</label>
                             <input
-                                id="pb-meta-{{ selectedSchema.block.id }}-note"
+                                id="pb-meta-{{ editorUid }}-{{ selectedSchema.block.id }}-note"
                                 type="text"
                                 class="pb-input"
                                 value="{{ selectedSchema.block.note|default('') }}"
