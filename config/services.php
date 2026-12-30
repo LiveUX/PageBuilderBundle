@@ -80,7 +80,7 @@ return static function (ContainerConfigurator $container): void {
     $services->set(LocalDateTimeParser::class)
         ->arg('$timezone', param('liveux_page_builder.timezone'));
     $services->set(ContentSanitizer::class)
-        ->arg('$htmlSanitizer', service('html_sanitizer')->nullOnInvalid());
+        ->arg('$htmlSanitizer', null);
 
     $services->set(PageBuilderVoter::class)
         ->arg('$editorRole', param('liveux_page_builder.security.editor_role'))
@@ -153,7 +153,8 @@ return static function (ContainerConfigurator $container): void {
         ->arg('$ui', service(UiTranslator::class)->nullOnInvalid());
 
     $services->set(ScheduleAndVisibilityAuditRule::class);
-    $services->set(BlockIntegrityAuditRule::class);
+    $services->set(BlockIntegrityAuditRule::class)
+        ->tag('kernel.reset', ['method' => 'reset']);
     $services->set(MediaAndCtaAuditRule::class);
 
     $services->set(PageAuditor::class)
@@ -164,7 +165,8 @@ return static function (ContainerConfigurator $container): void {
     $services->set(CtaBlock::class);
     $services->set(RichTextBlock::class);
     $services->set(ColumnsBlock::class);
-    $services->set(FaqBlock::class);
+    $services->set(FaqBlock::class)
+        ->tag('kernel.reset', ['method' => 'reset']);
     $services->set(VideoBlock::class);
     $services->set(CountdownBlock::class);
     $services->set(FeatureGridBlock::class);
@@ -202,7 +204,8 @@ return static function (ContainerConfigurator $container): void {
         ->arg('$csrfTokenManager', service('security.csrf.token_manager')->nullOnInvalid());
     $services->set(HierarchySorterComponent::class)
         ->arg('$authChecker', service('security.authorization_checker')->nullOnInvalid())
-        ->arg('$imageUrlResolver', service(ImageUrlResolverInterface::class)->nullOnInvalid());
+        ->arg('$imageUrlResolver', service(ImageUrlResolverInterface::class)->nullOnInvalid())
+        ->arg('$mediaPicker', service(MediaPickerInterface::class)->nullOnInvalid());
     $services->set(PageEditorComponent::class)
         ->arg('$authChecker', service('security.authorization_checker')->nullOnInvalid())
         ->arg('$tokenStorage', service('security.token_storage')->nullOnInvalid())

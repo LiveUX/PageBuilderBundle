@@ -25,8 +25,6 @@ final class VariantAssigner implements ResetInterface
     /** @var array<string, string> */
     private array $pendingCookies = [];
 
-    private bool $touchedCookie = false;
-
     public function __construct(
         private readonly ?RequestStack $requestStack = null,
     ) {
@@ -53,7 +51,6 @@ final class VariantAssigner implements ResetInterface
         $cookies = $request !== null ? $request->cookies->all() : [];
         $existing = $cookies[$cookieName] ?? null;
         if ($existing === 'a' || $existing === 'b') {
-            $this->touchedCookie = true;
             $this->cookieTouchedSlugs[$slug] = true;
             $this->markTouchedResponse();
 
@@ -67,7 +64,6 @@ final class VariantAssigner implements ResetInterface
             if (count($this->pendingCookies) < 20) {
                 $this->pendingCookies[$cookieName] = $variant;
             }
-            $this->touchedCookie = true;
             $this->cookieTouchedSlugs[$slug] = true;
             $this->markTouchedResponse();
         }
@@ -77,7 +73,7 @@ final class VariantAssigner implements ResetInterface
 
     public function hasTouchedCookie(): bool
     {
-        return $this->touchedCookie;
+        return $this->cookieTouchedSlugs !== [];
     }
 
     /**
@@ -96,7 +92,6 @@ final class VariantAssigner implements ResetInterface
         $this->assigned = [];
         $this->cookieTouchedSlugs = [];
         $this->pendingCookies = [];
-        $this->touchedCookie = false;
     }
 
     private function markTouchedResponse(): void

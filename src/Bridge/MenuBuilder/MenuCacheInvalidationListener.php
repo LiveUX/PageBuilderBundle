@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace LiveUX\PageBuilderBundle\Bridge\MenuBuilder;
 
 use LiveUX\MenuBuilderBundle\Event\MenuSavedEvent;
+use LiveUX\MenuBuilderBundle\Service\MenuManager;
+use LiveUX\PageBuilderBundle\Event\PageDeletedEvent;
+use LiveUX\PageBuilderBundle\Event\PagePublishedEvent;
 use LiveUX\PageBuilderBundle\Service\PageBuilderCacheInvalidator;
 
 /**
- * Invalidates PageBuilder fragment cache tags whenever a MenuBuilder menu is saved.
+ * Keeps PageBuilder and MenuBuilder caches mutually synchronized whenever menus or pages change.
  */
 final readonly class MenuCacheInvalidationListener
 {
@@ -16,6 +19,7 @@ final readonly class MenuCacheInvalidationListener
         private PageBuilderCacheInvalidator $cacheInvalidator,
         private ?MenuBlock $menuBlock = null,
         private ?MissingMenuAuditRule $missingMenuAuditRule = null,
+        private ?MenuManager $menuManager = null,
     ) {
     }
 
@@ -27,5 +31,10 @@ final readonly class MenuCacheInvalidationListener
             'menu',
             'menu_' . $event->getMenu()->code,
         ]);
+    }
+
+    public function onPageChanged(PagePublishedEvent|PageDeletedEvent $event): void
+    {
+        $this->menuManager?->invalidateAllCaches();
     }
 }

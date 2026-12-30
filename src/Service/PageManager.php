@@ -6,6 +6,7 @@ namespace LiveUX\PageBuilderBundle\Service;
 
 use DateTimeImmutable;
 use LiveUX\PageBuilderBundle\Contract\PageStorageInterface;
+use LiveUX\PageBuilderBundle\Event\PageDeletedEvent;
 use LiveUX\PageBuilderBundle\Event\PageDraftSavedEvent;
 use LiveUX\PageBuilderBundle\Event\PagePublishedEvent;
 use LiveUX\PageBuilderBundle\Exception\PageBuilderException;
@@ -30,6 +31,9 @@ final class PageManager implements ResetInterface
 
     /** @var array<string, ?PageDocument> */
     private array $identityCache = [];
+
+    /** @var ?list<array{key: PageKey, meta: array<string, mixed>}> */
+    private ?array $publishedSummariesCache = null;
 
     public function __construct(
         private readonly PageStorageInterface $storage,
@@ -108,8 +112,12 @@ final class PageManager implements ResetInterface
      */
     public function loadPublishedSummaries(): array
     {
+        if ($this->publishedSummariesCache !== null) {
+            return $this->publishedSummariesCache;
+        }
+
         if ($this->storage instanceof DoctrineDbalStorage) {
-            return $this->storage->loadPublishedSummaries();
+            return $this->publishedSummariesCache = $this->storage->loadPublishedSummaries();
         }
 
         $summaries = [];
@@ -120,13 +128,17 @@ final class PageManager implements ResetInterface
             }
         }
 
-        return $summaries;
+        return $this->publishedSummariesCache = $summaries;
     }
 
     public function delete(PageKey $key): void
     {
         $this->storage->delete($key);
         unset($this->identityCache[$key->toString()]);
+        $this->publishedSummariesCache = null;
+        if (!$key->isInternal()) {
+            $this->eventDispatcher->dispatch(new PageDeletedEvent($key));
+        }
     }
 
     /**
@@ -136,7 +148,9 @@ final class PageManager implements ResetInterface
     public function saveDraft(PageKey $key, array $draftBlocks, ?int $expectedVersion = null, ?string $updatedBy = null, ?array $draftMeta = null): PageDocument
     {
         $doc = $this->remember($this->storage->saveDraft($key, $draftBlocks, $expectedVersion, $updatedBy, $draftMeta));
-        $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
+        if (!$doc->key->isInternal()) {
+            $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
+        }
 
         return $doc;
     }
@@ -155,7 +169,9 @@ final class PageManager implements ResetInterface
         bool $keepDraft = false,
     ): PageDocument {
         $doc = $this->remember($this->storage->publish($key, $publishedBy, $note, $draftBlocks, $expectedVersion, $meta, $keepDraft));
-        $this->eventDispatcher->dispatch(new PagePublishedEvent($doc));
+        if (!$doc->key->isInternal()) {
+            $this->eventDispatcher->dispatch(new PagePublishedEvent($doc));
+        }
 
         return $doc;
     }
@@ -168,17 +184,18 @@ final class PageManager implements ResetInterface
      */
     public function schedulePublish(PageKey $key, DateTimeImmutable $publishAt, array $blocks, ?array $meta = null, ?string $by = null, ?int $expectedVersion = null): PageDocument
     {
-        // Bypass identityCache so worker processes do not inherit stale draftMeta
-        $normalizedMeta = $meta !== null ? PageMeta::normalize($meta) : ($this->storage->load($key)?->draftMeta ?? []);
+        $normalizedMeta = $meta !== null ? PageMeta::normalize($meta) : null;
         $doc = $this->remember($this->storage->saveSchedule(
             $key,
-            new PageSchedule($publishAt, $blocks, $normalizedMeta, $by),
+            new PageSchedule($publishAt, $blocks, $normalizedMeta ?? [], $by),
             $expectedVersion,
             $by,
             $blocks,
             $normalizedMeta,
         ));
-        $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
+        if (!$doc->key->isInternal()) {
+            $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
+        }
 
         return $doc;
     }
@@ -186,7 +203,9 @@ final class PageManager implements ResetInterface
     public function cancelSchedule(PageKey $key, ?int $expectedVersion = null, ?string $by = null): PageDocument
     {
         $doc = $this->remember($this->storage->saveSchedule($key, null, $expectedVersion, $by));
-        $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
+        if (!$doc->key->isInternal()) {
+            $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
+        }
 
         return $doc;
     }
@@ -234,32 +253,48 @@ final class PageManager implements ResetInterface
     }
 
     /**
-     * Copies a page's current draft and meta to another code/locale/theme as a new draft.
+     * Copies a page's current draft and meta to another code/locale/theme/channel as a new draft.
      *
      * @param callable(BlockInstance): BlockInstance|null $blockTransform
+     * @param list<BlockInstance>|null                    $sourceBlocks
+     * @param array<string, mixed>|null                   $sourceMeta
      */
-    public function copyPage(PageKey $from, PageKey $to, ?string $by = null, ?callable $blockTransform = null): PageDocument
-    {
+    public function copyPage(
+        PageKey $from,
+        PageKey $to,
+        ?string $by = null,
+        ?callable $blockTransform = null,
+        ?array $sourceBlocks = null,
+        ?array $sourceMeta = null,
+    ): PageDocument {
+        $this->assertNotInternal($from);
+        $this->assertNotInternal($to);
         if ($from->toString() === $to->toString()) {
             throw new PageBuilderException('Source and target page are the same.');
         }
 
-        $source = $this->load($from);
-        if ($source === null) {
-            throw new PageBuilderException(sprintf('Source page "%s" does not exist.', $from->toString()));
+        $baseBlocks = $sourceBlocks;
+        $baseMeta = $sourceMeta;
+        if ($baseBlocks === null) {
+            $source = $this->load($from);
+            if ($source === null) {
+                throw new PageBuilderException(sprintf('Source page "%s" does not exist.', $from->toString()));
+            }
+            $baseBlocks = $source->draftBlocks;
+            $baseMeta ??= $source->draftMeta;
         }
         if ($this->load($to) !== null) {
-            throw new PageBuilderException(sprintf('Target page "%s" already exists. Choose another code, locale, or theme.', $to->toString()));
+            throw new PageBuilderException(sprintf('Target page "%s" already exists. Choose another code, locale, theme, or channel.', $to->toString()));
         }
 
         $blocks = $blockTransform !== null
-            ? array_map($blockTransform, $source->draftBlocks)
-            : $source->draftBlocks;
+            ? array_map($blockTransform, $baseBlocks)
+            : $baseBlocks;
 
         try {
-            return $this->saveDraft($to, $blocks, 0, $by, $source->draftMeta);
+            return $this->saveDraft($to, $blocks, 0, $by, $baseMeta);
         } catch (PageConflictException) {
-            throw new PageBuilderException(sprintf('Target page "%s" already exists. Choose another code, locale, or theme.', $to->toString()));
+            throw new PageBuilderException(sprintf('Target page "%s" already exists. Choose another code, locale, theme, or channel.', $to->toString()));
         }
     }
 
@@ -276,40 +311,65 @@ final class PageManager implements ResetInterface
 
     public function saveSection(BlockInstance $block, string $name, ?string $by = null): BlockInstance
     {
-        unset($this->identityCache[PageKey::sections()->toString()]);
-        $doc = $this->load(PageKey::sections());
-        $sections = $doc?->draftBlocks ?? [];
-        if (count($sections) >= self::MAX_SECTIONS) {
-            throw new PageBuilderException(sprintf('The section library is full (max %d). Delete an old section first.', self::MAX_SECTIONS));
-        }
-
-        $existingIds = array_map(static fn (BlockInstance $b): string => $b->id, $sections);
+        $sectionsKey = PageKey::sections();
         $label = mb_substr(trim($name), 0, self::MAX_SECTION_NAME);
-        $raw = $block->toArray();
-        if (($raw['id'] ?? '') === '' || in_array($raw['id'], $existingIds, true)) {
-            $raw['id'] = 'sec_' . bin2hex(random_bytes(6));
+
+        for ($attempt = 0; $attempt < 3; ++$attempt) {
+            unset($this->identityCache[$sectionsKey->toString()]);
+            $doc = $this->storage->load($sectionsKey);
+            $sections = $doc?->draftBlocks ?? [];
+            if (count($sections) >= self::MAX_SECTIONS) {
+                throw new PageBuilderException(sprintf('The section library is full (max %d). Delete an old section first.', self::MAX_SECTIONS));
+            }
+
+            $existingIds = array_map(static fn (BlockInstance $b): string => $b->id, $sections);
+            $raw = $block->toArray();
+            if (($raw['id'] ?? '') === '' || in_array($raw['id'], $existingIds, true)) {
+                $raw['id'] = 'sec_' . bin2hex(random_bytes(6));
+            }
+            $raw['note'] = $label !== '' ? $label : $block->type;
+            $section = BlockInstance::fromArray($raw);
+            $sections[] = $section;
+
+            try {
+                $this->remember($this->storage->saveDraft($sectionsKey, $sections, $doc?->version ?? 0, $by));
+
+                return $section;
+            } catch (PageConflictException $e) {
+                if ($attempt === 2) {
+                    throw $e;
+                }
+            }
         }
-        $raw['note'] = $label !== '' ? $label : $block->type;
-        $section = BlockInstance::fromArray($raw);
-        $sections[] = $section;
 
-        $this->saveDraft(PageKey::sections(), $sections, $doc?->version ?? 0, $by);
-
-        return $section;
+        throw new PageBuilderException('Could not save section due to concurrent modifications.');
     }
 
     public function deleteSection(string $sectionId, ?string $by = null): void
     {
-        unset($this->identityCache[PageKey::sections()->toString()]);
-        $doc = $this->load(PageKey::sections());
-        if ($doc === null) {
-            return;
+        $sectionsKey = PageKey::sections();
+        for ($attempt = 0; $attempt < 3; ++$attempt) {
+            unset($this->identityCache[$sectionsKey->toString()]);
+            $doc = $this->storage->load($sectionsKey);
+            if ($doc === null) {
+                return;
+            }
+            $remaining = array_values(array_filter($doc->draftBlocks, static fn (BlockInstance $b): bool => $b->id !== $sectionId));
+            if (count($remaining) === count($doc->draftBlocks)) {
+                $this->remember($doc);
+
+                return;
+            }
+            try {
+                $this->remember($this->storage->saveDraft($sectionsKey, $remaining, $doc->version, $by));
+
+                return;
+            } catch (PageConflictException $e) {
+                if ($attempt === 2) {
+                    throw $e;
+                }
+            }
         }
-        $remaining = array_values(array_filter($doc->draftBlocks, static fn (BlockInstance $b): bool => $b->id !== $sectionId));
-        if (count($remaining) === count($doc->draftBlocks)) {
-            return;
-        }
-        $this->saveDraft(PageKey::sections(), $remaining, $doc->version, $by);
     }
 
     /**
@@ -345,7 +405,9 @@ final class PageManager implements ResetInterface
             ? $this->storage->restoreRevision($key, $revisionId, $restoredBy, $expectedVersion)
             : $this->storage->restoreRevision($key, $revisionId, $restoredBy);
         $doc = $this->remember($restored);
-        $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
+        if (!$doc->key->isInternal()) {
+            $this->eventDispatcher->dispatch(new PageDraftSavedEvent($doc));
+        }
 
         return $doc;
     }
@@ -368,14 +430,50 @@ final class PageManager implements ResetInterface
         return $this->storage->findUsages($refType, $refId, $prefixMatch);
     }
 
+    /**
+     * @param list<string> $refIds
+     *
+     * @return list<ReferenceUsage>
+     */
+    public function findUsagesMany(string $refType, array $refIds, bool $prefixMatch = false): array
+    {
+        if (
+            $this->storage instanceof DoctrineDbalStorage
+            || $this->storage instanceof JsonFileStorage
+            || $this->storage instanceof InMemoryStorage
+        ) {
+            return $this->storage->findUsagesMany($refType, $refIds, $prefixMatch);
+        }
+
+        $all = [];
+        foreach (array_values(array_unique($refIds)) as $refId) {
+            if ($refId !== '') {
+                array_push($all, ...$this->storage->findUsages($refType, $refId, $prefixMatch));
+            }
+        }
+
+        return $all;
+    }
+
     public function reset(): void
     {
         $this->identityCache = [];
+        $this->publishedSummariesCache = null;
+    }
+
+    private function assertNotInternal(PageKey $key): void
+    {
+        if ($key->isInternal()) {
+            throw new PageBuilderException('Reserved internal PageBuilder keys cannot be modified directly.');
+        }
     }
 
     private function remember(PageDocument $doc): PageDocument
     {
         $this->identityCache[$doc->key->toString()] = $doc;
+        if (!$doc->key->isInternal()) {
+            $this->publishedSummariesCache = null;
+        }
 
         return $doc;
     }

@@ -57,6 +57,7 @@ page_builder:
     target_code: 'Target Page Code'
     target_locale: 'Target Locale'
     target_theme: 'Target Theme'
+    target_channel: 'Target Channel'
     copy_page_btn: 'Create Page Copy'
     saved_sections: 'Saved Sections'
     save_as_section: 'Save as Reusable Section'

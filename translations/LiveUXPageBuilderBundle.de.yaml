@@ -57,6 +57,7 @@ page_builder:
     target_code: Ziel-Seitencode
     target_locale: Ziel-Sprache
     target_theme: Ziel-Theme
+    target_channel: Ziel-Kanal
     copy_page_btn: 'Seitenkopie erstellen'
     saved_sections: 'Gespeicherte Abschnitte'
     save_as_section: 'Als wiederverwendbaren Abschnitt speichern'

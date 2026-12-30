@@ -93,6 +93,10 @@ trait PageEditorUtilitiesTrait
         $meta = $this->getPageMeta();
         $meta[$key] = $key === 'noindex' ? ($value === '1' || $value === 'true') : $value;
         $this->loadPageMeta($meta);
+        $normalized = $this->getPageMeta();
+        if ($key !== 'noindex' && $normalized[$key] !== $value) {
+            $this->bumpControlRev('seo:' . $key);
+        }
         $this->refreshDirtyState();
     }
 
@@ -134,6 +138,9 @@ trait PageEditorUtilitiesTrait
             );
             $this->version = $doc->version;
             $this->scheduledAt = $this->formatScheduleInput($doc->schedule);
+            if (($this->scheduledAt ?? '') !== $publishAt) {
+                $this->bumpControlRev('schedule');
+            }
             $this->savedBlocksHash = $this->computeStateHash();
             $this->hasUnsavedChanges = false;
             $this->flashMessage = sprintf('Scheduled publish for %s.', $moment->setTimezone($parser->getTimezone())->format('Y-m-d H:i'));
@@ -149,6 +156,19 @@ trait PageEditorUtilitiesTrait
         $this->errorMessage = null;
 
         try {
+            $promoted = $this->pageManager->publishDueSchedules(only: $this->pageKey());
+            if ($promoted !== []) {
+                $latest = $this->pageManager->load($this->pageKey());
+                if ($latest !== null) {
+                    $this->version = $latest->version;
+                }
+                $this->scheduledAt = null;
+                $this->bumpControlRev('schedule');
+                $this->flashMessage = 'Scheduled publish was already due and is now live.';
+
+                return;
+            }
+
             $doc = $this->pageManager->cancelSchedule(
                 key: $this->pageKey(),
                 expectedVersion: $this->version,
@@ -156,6 +176,7 @@ trait PageEditorUtilitiesTrait
             );
             $this->version = $doc->version;
             $this->scheduledAt = null;
+            $this->bumpControlRev('schedule');
             $this->flashMessage = 'Scheduled publish cancelled.';
         } catch (PageConflictException $e) {
             $this->errorMessage = $e->getMessage();
@@ -233,7 +254,9 @@ trait PageEditorUtilitiesTrait
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
         $this->errorMessage = null;
 
-        $cleanCode = PageKey::sanitizeSegment($targetCode, '', 64);
+        $cleanCode = str_starts_with(strtolower(trim($targetCode)), '__pb_')
+            ? ''
+            : PageKey::sanitizeSegment($targetCode, '', 64);
         if ($cleanCode === '') {
             $this->errorMessage = 'Please enter a valid target page code.';
 
@@ -256,8 +279,9 @@ trait PageEditorUtilitiesTrait
                 to: $targetKey,
                 by: $this->currentUsername(),
                 blockTransform: function (BlockInstance $b) use ($canUseRawHtml, &$seenIds, &$totalBlocks): BlockInstance {
+                    $clonedRaw = $this->cloneRawBlock($this->upgradeBlockTree($b)->toArray());
                     $sanitized = $this->sanitizeImportedRawBlock(
-                        $this->upgradeBlockTree($b)->toArray(),
+                        $clonedRaw,
                         $canUseRawHtml,
                         0,
                         $seenIds,
@@ -269,6 +293,8 @@ trait PageEditorUtilitiesTrait
 
                     return BlockInstance::fromArray($sanitized);
                 },
+                sourceBlocks: $this->getBlockInstances(),
+                sourceMeta: $this->getPageMeta(),
             );
             $this->showCopy = false;
             $this->flashMessage = sprintf('Copied page to "%s".', $targetKey->toString());
@@ -390,8 +416,10 @@ trait PageEditorUtilitiesTrait
         }
 
         $differ = $this->differ ?? new BlockTreeDiffer();
+        $normalizedOld = array_map(fn (BlockInstance $b): BlockInstance => $this->normalizeBlockForDiff($this->upgradeBlockTree($b)), $revision->blocks);
+        $normalizedNew = array_map(fn (BlockInstance $b): BlockInstance => $this->normalizeBlockForDiff($b), $this->getBlockInstances());
         $entries = [];
-        foreach ($differ->diff($revision->blocks, $this->getBlockInstances()) as $entry) {
+        foreach ($differ->diff($normalizedOld, $normalizedNew) as $entry) {
             $entries[] = [
                 'status' => $entry['status'],
                 'id' => $entry['id'],
@@ -405,6 +433,45 @@ trait PageEditorUtilitiesTrait
             'revision' => $revision,
             'entries' => $entries,
         ];
+    }
+
+    private function normalizeBlockForDiff(BlockInstance $block, int $depth = 0): BlockInstance
+    {
+        $data = $block->data;
+        if ($this->blockRegistry->has($block->type)) {
+            foreach ($this->blockRegistry->get($block->type)->getSchema()->getFields() as $field) {
+                if ($field->type === \LiveUX\PageBuilderBundle\Schema\FieldType::ENTITY_PICKER && array_key_exists($field->name, $data)) {
+                    $data[$field->name] = \LiveUX\PageBuilderBundle\Registry\EntityPickerRegistry::sanitizeIds($data[$field->name]);
+                }
+            }
+        }
+
+        $slots = $block->slots;
+        if ($depth < 6 && $slots !== []) {
+            $normalizedSlots = [];
+            foreach ($slots as $slotName => $children) {
+                $normalizedSlots[$slotName] = array_map(
+                    fn (BlockInstance $child): BlockInstance => $this->normalizeBlockForDiff($child, $depth + 1),
+                    $children,
+                );
+            }
+            $slots = $normalizedSlots;
+        }
+
+        return new BlockInstance(
+            id: $block->id,
+            type: $block->type,
+            schemaVersion: $block->schemaVersion,
+            active: $block->active,
+            data: $data,
+            slots: $slots,
+            style: $block->style,
+            visibility: $block->visibility,
+            schedule: $block->schedule,
+            locked: $block->locked,
+            globalRef: $block->globalRef,
+            note: $block->note,
+        );
     }
 
     /**

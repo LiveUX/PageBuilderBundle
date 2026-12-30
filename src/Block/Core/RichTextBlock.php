@@ -35,7 +35,9 @@ final class RichTextBlock extends AbstractPageBlock
     public function resolve(BlockContext $context): array
     {
         $data = parent::resolve($context);
-        $data['content'] = $this->sanitizer->sanitizeRichHtml(is_string($data['content'] ?? null) ? $data['content'] : '');
+        $safe = $this->sanitizer->sanitizeRichHtml(is_string($data['content'] ?? null) ? $data['content'] : '');
+        $data['content'] = $safe;
+        $data['safeContent'] = $safe;
 
         return $data;
     }

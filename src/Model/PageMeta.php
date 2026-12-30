@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace LiveUX\PageBuilderBundle\Model;
 
+use LiveUX\PageBuilderBundle\Security\LinkValidator;
+
 /**
  * Page-level settings (SEO & social sharing). Stored per draft / published / scheduled snapshot.
  * Only known keys survive normalization, with length caps and type coercion.
@@ -45,25 +47,39 @@ final class PageMeta
 
     private static function cleanImage(mixed $value): string
     {
-        $clean = self::cleanText($value, self::MAX_IMAGE);
-        if ($clean === '' || str_contains($clean, '\\') || str_contains($clean, '..') || str_starts_with($clean, '//')) {
+        if (!is_string($value) || preg_match('/[\x00-\x1F\x7F<>"\'`]/', $value) === 1) {
             return '';
         }
 
-        if (str_starts_with($clean, '/')) {
-            return $clean;
+        $clean = trim($value);
+        if (
+            $clean === ''
+            || mb_strlen($clean) > self::MAX_IMAGE
+            || str_contains($clean, '\\')
+            || str_contains($clean, '..')
+            || str_starts_with($clean, '//')
+        ) {
+            return '';
         }
 
-        $scheme = parse_url($clean, PHP_URL_SCHEME);
-        if (is_string($scheme) && $scheme !== '') {
-            $host = parse_url($clean, PHP_URL_HOST);
+        $parts = parse_url($clean);
+        if (!is_array($parts)) {
+            return '';
+        }
 
-            return (preg_match('~^https?://~i', $clean) === 1 && is_string($host) && $host !== '')
+        $scheme = $parts['scheme'] ?? null;
+        if (is_string($scheme) && $scheme !== '') {
+            if (preg_match('/\s/', $clean) === 1 || isset($parts['user']) || isset($parts['pass'])) {
+                return '';
+            }
+            $host = $parts['host'] ?? null;
+
+            return (preg_match('~^https?://~i', $clean) === 1 && is_string($host) && LinkValidator::isValidHttpHost($host))
                 ? $clean
                 : '';
         }
 
-        return preg_match('/^[a-zA-Z0-9._\/-]+$/', $clean) === 1 ? $clean : '';
+        return str_contains($clean, ':') ? '' : $clean;
     }
 
     private static function cleanText(mixed $value, int $max): string

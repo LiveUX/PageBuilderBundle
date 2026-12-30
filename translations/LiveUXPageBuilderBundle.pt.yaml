@@ -57,6 +57,7 @@ page_builder:
     target_code: 'Código de destino'
     target_locale: 'Idioma de destino'
     target_theme: 'Tema de destino'
+    target_channel: 'Canal de destino'
     copy_page_btn: 'Criar cópia da página'
     saved_sections: 'Seções salvas'
     save_as_section: 'Salvar como seção reutilizável'

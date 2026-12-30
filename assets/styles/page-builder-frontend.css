@@ -2,15 +2,24 @@
  * Contains only runtime block tokens, responsive visibility, and core block layout rules.
  * Automatically inherits host Shadcn/Tailwind CSS tokens when present.
  */
-:where([data-pb-block-id], .pb-root):where(:not(.pb-root *, [data-pb-block-id] *)) {
-    --pb-bg: var(--background, #f6f7f9);
-    --pb-card: var(--card, #ffffff);
-    --pb-fg: var(--foreground, #18181b);
-    --pb-muted: var(--muted, #f4f4f5);
-    --pb-muted-fg: var(--muted-foreground, #71717a);
-    --pb-border: var(--border, #e4e4e7);
-    --pb-primary: var(--primary, #2563eb);
-    --pb-primary-fg: var(--primary-foreground, #ffffff);
+@property --pb-bg { syntax: '<color>'; inherits: true; initial-value: #f6f7f9; }
+@property --pb-card { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --pb-fg { syntax: '<color>'; inherits: true; initial-value: #18181b; }
+@property --pb-muted { syntax: '<color>'; inherits: true; initial-value: #f4f4f5; }
+@property --pb-muted-fg { syntax: '<color>'; inherits: true; initial-value: #71717a; }
+@property --pb-border { syntax: '<color>'; inherits: true; initial-value: #e4e4e7; }
+@property --pb-primary { syntax: '<color>'; inherits: true; initial-value: #2563eb; }
+@property --pb-primary-fg { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+
+:where(:root, :host, .dark, [data-theme], [data-bs-theme]) {
+    --pb-bg: var(--color-background, var(--background, #f6f7f9));
+    --pb-card: var(--color-card, var(--card, #ffffff));
+    --pb-fg: var(--color-foreground, var(--foreground, #18181b));
+    --pb-muted: var(--color-muted, var(--muted, #f4f4f5));
+    --pb-muted-fg: var(--color-muted-foreground, var(--muted-foreground, #71717a));
+    --pb-border: var(--color-border, var(--border, #e4e4e7));
+    --pb-primary: var(--color-primary, var(--primary, #2563eb));
+    --pb-primary-fg: var(--color-primary-foreground, var(--primary-foreground, #ffffff));
     --pb-radius: var(--radius, 14px);
 }
 
@@ -125,6 +134,7 @@
     border-radius: var(--pb-radius);
     background: var(--pb-card);
 }
+.pb-slot, .pb-slot-items { min-width: 0; }
 .pb-slot-items { display: flex; flex-direction: column; gap: 12px; }
 .pb-field { display: flex; flex-direction: column; gap: 4px; }
 .pb-field label { font-size: 11px; font-weight: 700; color: var(--pb-muted-fg); }
@@ -218,7 +228,7 @@
 .pb-video-frame video, .pb-video-frame iframe, .pb-video-facade { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
 .pb-video-facade { padding: 0; cursor: pointer; background: transparent; }
 .pb-video-facade img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pb-video-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 68px; height: 68px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; padding-inline-start: 4px; background: rgba(15, 23, 42, .78); color: #fff; font-size: 24px; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .6); transition: transform .15s, background .15s; }
+.pb-video-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 68px; height: 68px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; padding-left: 4px; background: rgba(15, 23, 42, .78); color: #fff; font-size: 24px; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .6); transition: transform .15s, background .15s; }
 .pb-video-facade:hover .pb-video-play, .pb-video-facade:focus-visible .pb-video-play { transform: translate(-50%, -50%) scale(1.08); background: var(--pb-primary); }
 .pb-core-video figcaption, .pb-core-banner figcaption { margin-top: 8px; font-size: 12px; color: var(--pb-muted-fg); text-align: center; }
 
@@ -313,6 +323,11 @@
 .pb-nav-layout-pills > .pb-nav-list > .pb-nav-item.is-active > .pb-nav-link,
 .pb-nav-layout-pills > .pb-nav-list > .pb-nav-item > .pb-nav-link:hover { border-color: var(--pb-primary); background: color-mix(in srgb, var(--pb-primary) 10%, var(--pb-card)); }
 .pb-nav-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--pb-primary) 14%, transparent); color: var(--pb-primary); }
+.pb-nav-badge-promo { background: rgba(220, 38, 38, 0.14); color: color-mix(in srgb, #dc2626 82%, var(--pb-fg)); }
+.pb-nav-badge-info { background: rgba(14, 165, 233, 0.15); color: color-mix(in srgb, #0284c7 82%, var(--pb-fg)); }
+.pb-nav-badge-warning { background: rgba(245, 158, 11, 0.16); color: color-mix(in srgb, #d97706 84%, var(--pb-fg)); }
+.pb-nav-badge-neutral { background: var(--pb-muted); color: var(--pb-muted-fg); }
+.pb-nav-badge-dark { background: #18181b; color: #ffffff; }
 .pb-nav-divider { width: 100%; height: 1px; background: var(--pb-border); margin: 4px 0; list-style: none; }
 .pb-nav-layout-horizontal > .pb-nav-list > .pb-nav-divider { width: 1px; height: 16px; margin: 0 4px; }
 .pb-nav-group-heading { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--pb-muted-fg); padding: 4px 0; }

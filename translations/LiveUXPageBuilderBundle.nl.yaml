@@ -57,6 +57,7 @@ page_builder:
     target_code: Doelpaginacode
     target_locale: Doeltaal
     target_theme: Doelthema
+    target_channel: Doelkanaal
     copy_page_btn: 'Paginakopie maken'
     saved_sections: 'Opgeslagen secties'
     save_as_section: 'Opslaan als herbruikbare sectie'

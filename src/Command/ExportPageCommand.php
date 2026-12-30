@@ -35,13 +35,23 @@ final class ExportPageCommand extends Command
         $errOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
         $rawKey = trim((string) $input->getArgument('pageKey'));
         $codePart = trim(explode('::', $rawKey)[0]);
-        if ($rawKey === '' || (preg_match('/^__pb_[a-z0-9_]{1,40}$/', $codePart) !== 1 && PageKey::sanitizeSegment($codePart, '', 64) === '')) {
-            $errOutput->writeln(sprintf('<error>Invalid page key "%s".</error>', $rawKey));
+        if (str_starts_with(strtolower($codePart), '__pb_')) {
+            $errOutput->writeln('<error>Cannot export a reserved internal PageBuilder key.</error>');
+
+            return Command::FAILURE;
+        }
+        if ($rawKey === '' || PageKey::sanitizeSegment($codePart, '', 64) === '') {
+            $errOutput->writeln(sprintf('<error>Invalid page key "%s".</error>', \Symfony\Component\Console\Formatter\OutputFormatter::escape($rawKey)));
 
             return Command::FAILURE;
         }
 
         $key = PageKey::fromString($rawKey);
+        if ($key->isInternal()) {
+            $errOutput->writeln('<error>Cannot export a reserved internal PageBuilder key.</error>');
+
+            return Command::FAILURE;
+        }
         $doc = $this->storage->load($key);
         if ($doc === null) {
             $errOutput->writeln(sprintf('<error>Page "%s" not found.</error>', $key->toString()));

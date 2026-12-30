@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace LiveUX\PageBuilderBundle\Bridge\MenuBuilder;
 
 use LiveUX\MenuBuilderBundle\Contract\MenuStorageInterface;
+use LiveUX\MenuBuilderBundle\Model\MenuDefinition;
 use LiveUX\MenuBuilderBundle\Model\MenuItemNode;
 use LiveUX\MenuBuilderBundle\Service\MenuManager;
+use LiveUX\MenuBuilderBundle\Tree\TreeValidator;
 use LiveUX\PageBuilderBundle\Attribute\AsPageBlock;
 use LiveUX\PageBuilderBundle\Block\AbstractPageBlock;
 use LiveUX\PageBuilderBundle\Model\BlockContext;
 use LiveUX\PageBuilderBundle\Schema\BlockSchema;
+use LiveUX\PageBuilderBundle\Schema\FieldType;
 use LiveUX\PageBuilderBundle\Security\LinkValidator;
 use LiveUX\PageBuilderBundle\Service\UiTranslator;
+use LiveUX\PageBuilderBundle\Renderer\AudienceVisibilityRule;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -54,6 +59,7 @@ final class MenuBlock extends AbstractPageBlock implements ResetInterface
         array $allowedMenus = [],
         private readonly ?UiTranslator $ui = null,
         private readonly LinkValidator $linkValidator = new LinkValidator(),
+        private readonly ?RequestStack $requestStack = null,
     ) {
         $this->allowedMenus = array_values(array_unique(array_filter(
             array_map(static fn (mixed $code): string => is_string($code) ? trim($code) : '', $allowedMenus),
@@ -80,7 +86,16 @@ final class MenuBlock extends AbstractPageBlock implements ResetInterface
     public function getSchema(): BlockSchema
     {
         return BlockSchema::create()
-            ->addSelect('menuCode', $this->t('page_builder.nav.menu', 'Menu'), $this->buildMenuChoices(), '')
+            ->addField(
+                'menuCode',
+                FieldType::SELECT,
+                $this->t('page_builder.nav.menu', 'Menu'),
+                '',
+                false,
+                'content',
+                '',
+                ['choices' => $this->buildMenuChoices(), 'allowUnlisted' => true],
+            )
             ->addText('title', $this->t('page_builder.nav.heading', 'Heading (optional)'), '')
             ->addSelect('layout', $this->t('page_builder.nav.layout', 'Layout'), $this->buildLayoutChoices(), 'horizontal', 'style')
             ->addNumber('maxDepth', $this->t('page_builder.nav.max_depth', 'Max Depth'), 2, 1, 4)
@@ -106,11 +121,20 @@ final class MenuBlock extends AbstractPageBlock implements ResetInterface
             : 'horizontal';
         $showBadges = in_array($raw['showBadges'] ?? true, [true, 1, '1', 'true'], true);
 
-        $locale = $context->pageKey->locale !== 'default' ? $context->pageKey->locale : null;
+        $locale = MenuBuilderStudioBridge::normalizeMenuLocale($context->pageKey->locale);
         $items = [];
-        $menuAllowed = $menuCode !== '' && $this->isMenuAllowed($menuCode);
+        $menuAllowed = $menuCode !== ''
+            && MenuBuilderStudioBridge::isValidMenuCode($menuCode, 120)
+            && $this->isMenuAllowed($menuCode);
         if ($menuAllowed) {
-            $rawItems = $this->menuManager->getRenderableItems($menuCode, $locale);
+            if (!$context->isEditor && $this->menuHasUserTargetedRules($menuCode, $locale)) {
+                $this->markPrivateResponse();
+            }
+            try {
+                $rawItems = $this->menuManager->getRenderableItems($menuCode, $locale);
+            } catch (\Throwable) {
+                $rawItems = [];
+            }
             $items = $this->pruneAndSanitizeNodes($rawItems, $maxDepth);
         }
 
@@ -215,7 +239,7 @@ final class MenuBlock extends AbstractPageBlock implements ResetInterface
     {
         $result = [];
         foreach ($nodes as $node) {
-            $safeUrl = $node->url !== '' ? $this->linkValidator->sanitize($node->url) : '';
+            $safeUrl = $this->sanitizeMenuNodeUrl($node->url);
             $children = $currentDepth < $maxDepth && $node->children !== []
                 ? $this->pruneAndSanitizeNodes($node->children, $maxDepth, $currentDepth + 1)
                 : [];
@@ -223,5 +247,81 @@ final class MenuBlock extends AbstractPageBlock implements ResetInterface
         }
 
         return $result;
+    }
+
+    private function sanitizeMenuNodeUrl(string $rawUrl): string
+    {
+        $trimmed = trim($rawUrl);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $sanitized = $this->linkValidator->sanitize($trimmed);
+        if ($sanitized !== '') {
+            return $sanitized;
+        }
+
+        if (
+            class_exists(TreeValidator::class)
+            && preg_match('/[\x00-\x1F\x7F<>"\'`\\\\]/', $trimmed) !== 1
+            && TreeValidator::isSafeUrl($trimmed)
+        ) {
+            return $trimmed;
+        }
+
+        return '';
+    }
+
+    private function menuHasUserTargetedRules(string $menuCode, ?string $locale): bool
+    {
+        try {
+            $menu = $this->findEffectivePublishedMenu($menuCode, $locale);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $menu !== null && $this->nodesHaveUserTargeting($menu->items);
+    }
+
+    private function findEffectivePublishedMenu(string $menuCode, ?string $locale): ?MenuDefinition
+    {
+        $found = $this->menuStorage->find($menuCode, $locale);
+        if ($found !== null && ($found->metadata['neverPublished'] ?? false) === true) {
+            $found = null;
+        }
+        if ($found === null && $locale !== null) {
+            $fallback = $this->menuStorage->find($menuCode, null);
+            if ($fallback !== null && ($fallback->metadata['neverPublished'] ?? false) !== true) {
+                $found = $fallback;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * @param list<MenuItemNode> $nodes
+     */
+    private function nodesHaveUserTargeting(array $nodes, int $depth = 0): bool
+    {
+        if ($depth > 6) {
+            return false;
+        }
+        foreach ($nodes as $node) {
+            if ($node->roles !== [] || (is_string($node->visibilityExpression) && trim($node->visibilityExpression) !== '')) {
+                return true;
+            }
+            if ($node->children !== [] && $this->nodesHaveUserTargeting($node->children, $depth + 1)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function markPrivateResponse(): void
+    {
+        $this->requestStack?->getCurrentRequest()?->attributes->set(AudienceVisibilityRule::PRIVATE_RESPONSE_ATTR, true);
+        $this->requestStack?->getMainRequest()?->attributes->set(AudienceVisibilityRule::PRIVATE_RESPONSE_ATTR, true);
     }
 }

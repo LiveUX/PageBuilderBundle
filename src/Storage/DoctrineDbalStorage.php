@@ -166,8 +166,11 @@ final class DoctrineDbalStorage implements PageStorageInterface
             $effectiveBase = $draftBlocks !== null
                 ? $base->withDraft($draftBlocks, $draftMeta, $nextVersion, $now, $updatedBy)
                 : $base;
+            $resolvedSchedule = ($draftMeta === null && $schedule !== null && $schedule->meta === [])
+                ? new PageSchedule($schedule->publishAt, $schedule->blocks, $effectiveBase->draftMeta, $schedule->scheduledBy)
+                : $schedule;
 
-            return $effectiveBase->withSchedule($schedule, $nextVersion, $now, $updatedBy);
+            return $effectiveBase->withSchedule($resolvedSchedule, $nextVersion, $now, $updatedBy);
         });
     }
 
@@ -303,7 +306,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
         return $this->withSchemaFallback(function (): array {
             $rows = $this->connection->fetchAllAssociative(
                 sprintf(
-                    "SELECT page_key, published_json, CASE WHEN draft_json LIKE :schedHintSelect THEN draft_json ELSE NULL END AS draft_json FROM %s WHERE (published_json IS NOT NULL OR draft_json LIKE :schedHintWhere) AND code NOT LIKE :internalPrefix ESCAPE '!' ORDER BY code ASC",
+                    "SELECT page_key, published_json, CASE WHEN draft_json LIKE :schedHintSelect THEN draft_json ELSE NULL END AS draft_json FROM %s WHERE (published_json IS NOT NULL OR draft_json LIKE :schedHintWhere) AND code NOT LIKE :internalPrefix ESCAPE '!' ORDER BY page_key ASC",
                     $this->pagesTable(),
                 ),
                 [
@@ -326,7 +329,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
 
                 $draftJson = is_string($row['draft_json'] ?? null) ? $row['draft_json'] : '';
                 if ($draftJson !== '' && str_contains($draftJson, '"publishAt"')) {
-                    $draftDecoded = json_decode($draftJson, true);
+                    $draftDecoded = json_decode($draftJson, true, 64);
                     if (is_array($draftDecoded) && !array_is_list($draftDecoded) && isset($draftDecoded['__pb'])) {
                         $schedule = PageSchedule::fromArray($draftDecoded['schedule'] ?? null);
                         if ($schedule !== null && $schedule->isDue($now)) {
@@ -339,7 +342,7 @@ final class DoctrineDbalStorage implements PageStorageInterface
                 if (!is_string($row['published_json'] ?? null)) {
                     continue;
                 }
-                $decoded = json_decode($row['published_json'], true);
+                $decoded = json_decode($row['published_json'], true, 64);
                 if (!is_array($decoded)) {
                     continue;
                 }
@@ -357,33 +360,60 @@ final class DoctrineDbalStorage implements PageStorageInterface
     public function listPages(): array
     {
         return $this->withSchemaFallback(function (): array {
-            $rows = $this->connection->fetchFirstColumn(sprintf('SELECT page_key FROM %s ORDER BY code ASC', $this->pagesTable()));
+            $rows = $this->connection->fetchFirstColumn(sprintf('SELECT page_key FROM %s ORDER BY page_key ASC', $this->pagesTable()));
 
             return array_values(array_map(static fn (mixed $k): PageKey => PageKey::fromString((string) $k), $rows));
         });
     }
 
-    public function findUsages(string $refType, string $refId, bool $prefixMatch = false): array
+    /**
+     * @param list<string> $refIds
+     *
+     * @return list<ReferenceUsage>
+     */
+    public function findUsagesMany(string $refType, array $refIds, bool $prefixMatch = false): array
     {
-        return $this->withSchemaFallback(function () use ($refType, $refId, $prefixMatch): array {
-            if ($prefixMatch) {
-                $cleanBase = rtrim($refId, '/');
-                if ($cleanBase === '') {
-                    return [];
-                }
-                $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cleanBase);
+        $unique = array_values(array_unique(array_filter($refIds, static fn (string $v): bool => $v !== '')));
+        if ($unique === []) {
+            return [];
+        }
+
+        return $this->withSchemaFallback(function () use ($refType, $unique, $prefixMatch): array {
+            if (!$prefixMatch) {
+                $truncatedIds = array_values(array_unique(array_map(
+                    static fn (string $v): string => mb_substr($v, 0, 191),
+                    $unique,
+                )));
                 $rows = $this->connection->fetchAllAssociative(
-                    sprintf("SELECT page_key, status, block_id, block_type, ref_type, ref_id FROM %s WHERE ref_type = :type AND (ref_id = :exact OR ref_id LIKE :prefix ESCAPE '!')", $this->referencesTable()),
-                    [
-                        'type' => $refType,
-                        'exact' => $cleanBase,
-                        'prefix' => $escaped . '/%',
-                    ],
+                    sprintf('SELECT page_key, status, block_id, block_type, ref_type, ref_id FROM %s WHERE ref_type = :type AND ref_id IN (:ids)', $this->referencesTable()),
+                    ['type' => $refType, 'ids' => $truncatedIds],
+                    ['ids' => ArrayParameterType::STRING],
                 );
             } else {
+                $clauses = [];
+                $params = ['type' => $refType];
+                foreach ($unique as $i => $rawId) {
+                    $cleanBase = mb_substr(rtrim($rawId, '/'), 0, 191);
+                    if ($cleanBase === '') {
+                        continue;
+                    }
+                    $exactKey = 'exact_' . $i;
+                    $params[$exactKey] = $cleanBase;
+                    if (mb_strlen($cleanBase) >= 191) {
+                        $clauses[] = sprintf('(ref_id = :%s)', $exactKey);
+                    } else {
+                        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cleanBase);
+                        $prefixKey = 'prefix_' . $i;
+                        $clauses[] = sprintf("(ref_id = :%s OR ref_id LIKE :%s ESCAPE '!')", $exactKey, $prefixKey);
+                        $params[$prefixKey] = $escaped . '/%';
+                    }
+                }
+                if ($clauses === []) {
+                    return [];
+                }
                 $rows = $this->connection->fetchAllAssociative(
-                    sprintf('SELECT page_key, status, block_id, block_type, ref_type, ref_id FROM %s WHERE ref_type = :type AND ref_id = :id', $this->referencesTable()),
-                    ['type' => $refType, 'id' => $refId],
+                    sprintf('SELECT page_key, status, block_id, block_type, ref_type, ref_id FROM %s WHERE ref_type = :type AND (%s)', $this->referencesTable(), implode(' OR ', $clauses)),
+                    $params,
                 );
             }
 
@@ -399,6 +429,11 @@ final class DoctrineDbalStorage implements PageStorageInterface
                 $rows,
             );
         });
+    }
+
+    public function findUsages(string $refType, string $refId, bool $prefixMatch = false): array
+    {
+        return $this->findUsagesMany($refType, $refId !== '' ? [$refId] : [], $prefixMatch);
     }
 
     public function ensureSchema(): void

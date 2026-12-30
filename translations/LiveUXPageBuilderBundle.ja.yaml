@@ -57,6 +57,7 @@ page_builder:
     target_code: 複製先ページコード
     target_locale: 複製先ロケール
     target_theme: 複製先テーマ
+    target_channel: 複製先チャネル
     copy_page_btn: ページを複製
     saved_sections: 保存済みセクション
     save_as_section: 再利用セクションとして保存

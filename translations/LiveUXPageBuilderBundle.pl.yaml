@@ -57,6 +57,7 @@ page_builder:
     target_code: 'Docelowy kod strony'
     target_locale: 'Docelowy język'
     target_theme: 'Docelowy motyw'
+    target_channel: 'Docelowy kanał'
     copy_page_btn: 'Utwórz kopię strony'
     saved_sections: 'Zapisane sekcje'
     save_as_section: 'Zapisz jako sekcję wielokrotnego użytku'

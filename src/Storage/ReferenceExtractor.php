@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace LiveUX\PageBuilderBundle\Storage;
 
 use LiveUX\PageBuilderBundle\Contract\BlockUpgraderInterface;
+use LiveUX\PageBuilderBundle\Contract\SlotContainerInterface;
 use LiveUX\PageBuilderBundle\Model\BlockInstance;
 use LiveUX\PageBuilderBundle\Model\PageDocument;
 use LiveUX\PageBuilderBundle\Model\ReferenceUsage;
@@ -65,7 +66,7 @@ final class ReferenceExtractor implements ResetInterface
         if (!is_string($ogImage)) {
             return;
         }
-        $normalized = ltrim(trim($ogImage), '/');
+        $normalized = $this->normalizeMediaRefId($ogImage);
         if ($normalized !== '') {
             $usages[] = new ReferenceUsage($pageKey, $status, '_page_meta', 'page.meta', 'media', $normalized);
         }
@@ -97,19 +98,28 @@ final class ReferenceExtractor implements ResetInterface
         if ($depth > 6) {
             return;
         }
+        $definedSlots = null;
         if ($this->blockRegistry->has($block->type)) {
             $handler = $this->blockRegistry->get($block->type);
             $meta = $this->blockRegistry->getMetadata($block->type);
             $data = $block->data;
+            $effectiveBlock = $block;
             if ($handler instanceof BlockUpgraderInterface && $meta !== null && $block->schemaVersion < $meta->schemaVersion) {
                 $data = $handler->upgrade($data, $block->schemaVersion);
+                $effectiveBlock = $block->withUpgradedData($data, $meta->schemaVersion);
             }
             $fields = $this->schemaFieldsCache[$block->type]
                 ??= $handler->getSchema()->getFields();
-            $this->extractFromFields($pageKey, $status, $block, $fields, $data, $usages, $seen, 0);
+            $this->extractFromFields($pageKey, $status, $effectiveBlock, $fields, $data, $usages, $seen, 0);
+            $definedSlots = $handler instanceof SlotContainerInterface
+                ? array_keys($handler->getSlotDefinitions($effectiveBlock))
+                : null;
         }
 
-        foreach ($block->slots as $children) {
+        foreach ($block->slots as $slotName => $children) {
+            if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
+                continue;
+            }
             foreach ($children as $child) {
                 $this->extractFromBlock($pageKey, $status, $child, $usages, $seen, $depth + 1);
             }
@@ -142,8 +152,16 @@ final class ReferenceExtractor implements ResetInterface
             }
 
             if ($field->type === FieldType::MEDIA && is_string($value)) {
-                $normalized = ltrim(trim($value), '/');
+                $normalized = $this->normalizeMediaRefId($value);
                 if ($normalized !== '') {
+                    $this->appendUniqueUsage($usages, $seen, $pageKey, $status, $block, 'media', $normalized);
+                }
+                continue;
+            }
+
+            if ($field->type === FieldType::LINK && is_string($value)) {
+                $normalized = $this->normalizeMediaRefId($value);
+                if ($normalized !== '' && preg_match('~\.(?:mp4|webm|ogg|mp3|wav|pdf|zip|docx?|xlsx?|pptx?|csv|jpe?g|png|gif|webp|avif|svg)$~i', $normalized) === 1) {
                     $this->appendUniqueUsage($usages, $seen, $pageKey, $status, $block, 'media', $normalized);
                 }
                 continue;
@@ -173,6 +191,32 @@ final class ReferenceExtractor implements ResetInterface
                 }
             }
         }
+    }
+
+    /**
+     * Canonicalizes media URLs/paths by stripping query/fragment suffixes and decoding percent-encoded UTF-8 segments.
+     */
+    private function normalizeMediaRefId(string $value): string
+    {
+        $trimmed = trim($value);
+        if ($trimmed === '' || preg_match('~^(?:mailto|tel|javascript|data|vbscript):~i', $trimmed) === 1) {
+            return '';
+        }
+
+        $noQuery = substr($trimmed, 0, strcspn($trimmed, '?#'));
+        $clean = preg_match('~^https?://~i', $noQuery) === 1 ? $noQuery : ltrim($noQuery, '/');
+        if ($clean === '') {
+            return '';
+        }
+
+        if (str_contains($clean, '%')) {
+            $decoded = str_replace("\0", '', implode('/', array_map('rawurldecode', explode('/', $clean))));
+            if (!str_contains($decoded, '..') && !str_contains($decoded, '\\') && mb_check_encoding($decoded, 'UTF-8')) {
+                $clean = $decoded;
+            }
+        }
+
+        return $clean;
     }
 
     /**

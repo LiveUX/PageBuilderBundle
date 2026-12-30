@@ -16,7 +16,7 @@
             {% if inEditor %}<div class="pb-muted">Add questions from the settings drawer.</div>{% endif %}
         {% endfor %}
     </div>
-    {% if data.jsonLd|default(null) and not inEditor %}
+    {% if data.jsonLd|default(null) and '</' not in data.jsonLd and not inEditor %}
         <script type="application/ld+json">{{ data.jsonLd|raw }}</script>
     {% endif %}
 </section>

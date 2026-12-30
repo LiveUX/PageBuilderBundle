@@ -12,6 +12,7 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
 final class ContentSanitizer
 {
     private const int MAX_DOM_DEPTH = 32;
+    private const int MAX_DOM_NODES = 5000;
     private const int MAX_HTML_BYTES = 262144;
 
     /** @var list<string> */
@@ -25,7 +26,8 @@ final class ContentSanitizer
     private const array DROP_WITH_CONTENT_TAGS = [
         'script', 'style', 'iframe', 'object', 'embed',
         'svg', 'math', 'form', 'input', 'button', 'textarea',
-        'select', 'template', 'noscript',
+        'select', 'template', 'noscript', 'xmp', 'noembed',
+        'noframes', 'plaintext', 'title',
     ];
 
     public function __construct(
@@ -40,7 +42,12 @@ final class ContentSanitizer
             return '';
         }
 
-        return trim(strip_tags($value));
+        $clean = str_replace("\0", '', $value);
+        if (function_exists('mb_scrub')) {
+            $clean = mb_scrub($clean, 'UTF-8');
+        }
+
+        return trim(strip_tags($clean));
     }
 
     public function sanitizeRichHtml(?string $value): string
@@ -84,17 +91,27 @@ final class ContentSanitizer
             return '';
         }
 
-        $this->cleanChildren($root);
+        $visitedNodes = 0;
+        $this->cleanChildren($root, 0, $visitedNodes);
 
-        $result = '';
-        foreach ($root->childNodes as $child) {
-            $result .= $dom->saveHTML($child);
+        while ($root->attributes !== null && $root->attributes->length > 0) {
+            $attrNode = $root->attributes->item(0);
+            if ($attrNode === null) {
+                break;
+            }
+            $root->removeAttribute($attrNode->nodeName);
         }
 
-        return trim($result);
+        $serialized = $dom->saveHTML($root);
+        if (!is_string($serialized)) {
+            return '';
+        }
+        $inner = preg_replace('~^<body\b[^>]*>|</body>\s*$~i', '', $serialized) ?? '';
+
+        return trim($inner);
     }
 
-    private function cleanChildren(DOMNode $parent, int $depth = 0): void
+    private function cleanChildren(DOMNode $parent, int $depth, int &$visitedNodes): void
     {
         $children = [];
         foreach ($parent->childNodes as $child) {
@@ -102,11 +119,16 @@ final class ContentSanitizer
         }
 
         foreach ($children as $child) {
-            if (($child->nodeType !== XML_TEXT_NODE && !$child instanceof DOMElement) || $depth >= self::MAX_DOM_DEPTH) {
+            if (
+                $visitedNodes >= self::MAX_DOM_NODES
+                || ($child->nodeType !== XML_TEXT_NODE && !$child instanceof DOMElement)
+                || $depth >= self::MAX_DOM_DEPTH
+            ) {
                 $parent->removeChild($child);
                 continue;
             }
 
+            ++$visitedNodes;
             if (!$child instanceof DOMElement) {
                 continue;
             }
@@ -117,7 +139,7 @@ final class ContentSanitizer
                 continue;
             }
 
-            $this->cleanChildren($child, $depth + 1);
+            $this->cleanChildren($child, $depth + 1, $visitedNodes);
 
             if (!in_array($tag, self::ALLOWED_TAGS, true)) {
                 $this->unwrapNode($child);
@@ -130,6 +152,10 @@ final class ContentSanitizer
 
     private function cleanAttributes(DOMElement $element, string $tag): void
     {
+        if (!$element->hasAttributes()) {
+            return;
+        }
+
         $attrNames = [];
         foreach ($element->attributes as $attr) {
             $attrNames[] = $attr->name;
@@ -174,13 +200,21 @@ final class ContentSanitizer
     private function unwrapNode(DOMElement $element): void
     {
         $parent = $element->parentNode;
-        if ($parent === null) {
+        $doc = $element->ownerDocument;
+        if ($parent === null || $doc === null) {
             return;
         }
 
-        while ($element->firstChild !== null) {
-            $parent->insertBefore($element->firstChild, $element);
+        if ($element->firstChild === null) {
+            $parent->removeChild($element);
+
+            return;
         }
-        $parent->removeChild($element);
+
+        $fragment = $doc->createDocumentFragment();
+        while ($element->firstChild !== null) {
+            $fragment->appendChild($element->firstChild);
+        }
+        $parent->replaceChild($fragment, $element);
     }
 }

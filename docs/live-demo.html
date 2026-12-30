@@ -719,11 +719,14 @@
   let selectedCatIds = new Set();
   let drawerTab = 'content';
 
+  function toScalarStr(v) {
+    return (v === null || v === undefined || typeof v === 'object' || typeof v === 'symbol') ? '' : String(v);
+  }
   function escHtml(v) {
-    return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    return toScalarStr(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function safeId(v, fallback = 's') {
-    const clean = String(v ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
+    const clean = toScalarStr(v).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48);
     return clean || (fallback + Date.now() + Math.floor(Math.random() * 1000));
   }
   function getRevisions() {
@@ -757,7 +760,7 @@
     }
     secs.forEach(s => {
       if (s.type === 'cat_custom') {
-        const catIds = Array.isArray(s.catIds) ? s.catIds : [];
+        const catIds = (Array.isArray(s.catIds) ? s.catIds : []).map(toScalarStr).filter(Boolean);
         const broken = catIds.filter(cid => !findCat(cid));
         if (broken.length) {
           issues.push({
@@ -970,15 +973,27 @@
   function bindCanvasDragDrop(host) {
     const secs = getSections();
     host.querySelectorAll('.canvas-block').forEach(el => {
-      el.addEventListener('dragstart', (e) => { if (e.target.closest('.custom-cat-card')) return; dragSecIdx = Number(el.dataset.sidx); });
-      el.addEventListener('dragover', (e) => { if (dragCustomCard) return; e.preventDefault(); el.classList.add('drag-over'); });
+      el.addEventListener('dragstart', (e) => {
+        if (e.target.closest('.custom-cat-card, [contenteditable="true"], button, input, select, textarea')) {
+          if (e.target.closest('[contenteditable="true"], input, select, textarea')) e.preventDefault();
+          return;
+        }
+        const idx = Number(el.dataset.sidx);
+        if (secs[idx]?.locked) { e.preventDefault(); return; }
+        dragSecIdx = idx;
+      });
+      el.addEventListener('dragover', (e) => {
+        if (dragCustomCard || dragSecIdx === null || secs[Number(el.dataset.sidx)]?.locked) return;
+        e.preventDefault(); el.classList.add('drag-over');
+      });
       el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
       el.addEventListener('drop', (e) => {
         if (dragCustomCard) return; e.preventDefault(); el.classList.remove('drag-over');
         const target = Number(el.dataset.sidx);
-        if (dragSecIdx === null || dragSecIdx === target) return;
+        if (dragSecIdx === null || dragSecIdx < 0 || dragSecIdx >= secs.length || dragSecIdx === target || secs[target]?.locked) { dragSecIdx = null; return; }
         pushHistory(); const [m] = secs.splice(dragSecIdx, 1); secs.splice(target, 0, m); dragSecIdx = null; renderAll();
       });
+      el.addEventListener('dragend', () => { dragSecIdx = null; el.classList.remove('drag-over'); });
     });
     host.querySelectorAll('.custom-cat-card').forEach(card => {
       card.addEventListener('dragstart', (e) => { e.stopPropagation(); dragCustomCard = { secId: card.dataset.secId, idx: Number(card.dataset.ccIdx) }; });
@@ -997,8 +1012,8 @@
 
   function switchSlide(id, dir) { const s = getSections().find(x => x.id === id); if (!Array.isArray(s?.slides) || !s.slides.length) return; s.activeSlide = ((s.activeSlide || 0) + dir + s.slides.length) % s.slides.length; renderCanvas(); }
   function addSlide(id) { const s = getSections().find(x => x.id === id); if (!s) return; pushHistory(); if (!Array.isArray(s.slides)) s.slides = []; s.slides.push({ title: 'New Campaign Slide', subtitle: 'Subtitle goes here', btn: 'Explore', bg: GRADS[s.slides.length % GRADS.length].id, alt: 'New campaign', schedule: '' }); s.activeSlide = s.slides.length - 1; renderAll(); showToast('Slide added'); }
-  function inlineSlideSave(id, idx, key, val) { const s = getSections().find(x => x.id === id); if (Array.isArray(s?.slides) && s.slides[idx]) { s.slides[idx][key] = val.trim(); updateAuditBadge(); } }
-  function inlineSave(id, key, val) { const s = getSections().find(x => x.id === id); if (s) { s[key] = val.trim(); updateAuditBadge(); } }
+  function inlineSlideSave(id, idx, key, val) { const s = getSections().find(x => x.id === id); const next = toScalarStr(val).trim(); if (Array.isArray(s?.slides) && s.slides[idx] && s.slides[idx][key] !== next) { pushHistory(); s.slides[idx][key] = next; updateAuditBadge(); } }
+  function inlineSave(id, key, val) { const s = getSections().find(x => x.id === id); const next = toScalarStr(val).trim(); if (s && s[key] !== next) { pushHistory(); s[key] = next; updateAuditBadge(); } }
   function moveSec(idx, dir) { const secs = getSections(); const ni = idx + dir; if (ni < 0 || ni >= secs.length) return; pushHistory(); const [m] = secs.splice(idx, 1); secs.splice(ni, 0, m); renderAll(); }
   function dupSec(id) { const secs = getSections(); const i = secs.findIndex(x => x.id === id); if (i < 0) return; pushHistory(); secs.splice(i + 1, 0, structuredClone({ ...secs[i], id: 's' + Date.now(), locked: false })); renderAll(); showToast('Block duplicated'); }
   function toggleSec(id) { const s = getSections().find(x => x.id === id); if (s) { pushHistory(); s.active = !s.active; renderAll(); } }
@@ -1079,8 +1094,9 @@
     document.getElementById('drawerBg').classList.add('open');
   }
   function closeDrawer() { document.getElementById('drawerBg').classList.remove('open'); }
-  function updSec(id, k, v) { const s = getSections().find(x => x.id === id); if (s) { s[k] = v; renderAll(); } }
-  function updDevice(id, k, v) { const s = getSections().find(x => x.id === id); if (s) { s.devices = s.devices || { d: true, m: true }; s.devices[k] = v; renderAll(); } }
+  let lastEditToken = '';
+  function updSec(id, k, v) { const s = getSections().find(x => x.id === id); if (s && s[k] !== v) { const tok = id + ':' + k; if (lastEditToken !== tok) { pushHistory(); lastEditToken = tok; } s[k] = v; renderAll(); } }
+  function updDevice(id, k, v) { const s = getSections().find(x => x.id === id); if (s) { pushHistory(); lastEditToken = ''; s.devices = s.devices || { d: true, m: true }; s.devices[k] = v; renderAll(); } }
   function toggleCustomCat(secId, catId) { const s = getSections().find(x => x.id === secId); if (!s) return; pushHistory(); if (!Array.isArray(s.catIds)) s.catIds = []; if (s.catIds.includes(catId)) s.catIds = s.catIds.filter(x => x !== catId); else s.catIds.push(catId); renderAll(); openDrawer(secId, 'content'); }
 
   function openLib(idx) {
@@ -1097,7 +1113,7 @@
   function renderCmdResults() {
     const q = document.getElementById('cmdInput').value.toLowerCase().trim();
     const blockHits = BLOCKS.filter(b => !q || b.name.toLowerCase().includes(q) || b.desc.toLowerCase().includes(q));
-    const secHits = getSections().filter(s => !q || metaOf(s.type).name.toLowerCase().includes(q) || (s.title || '').toLowerCase().includes(q));
+    const secHits = getSections().filter(s => !q || metaOf(s.type).name.toLowerCase().includes(q) || String(s.title ?? '').toLowerCase().includes(q));
     document.getElementById('cmdResults').innerHTML =
       `<div class="lib-group-title">Insert Block</div>` +
       blockHits.map(b => `<button class="ctx-item" onclick="insertAtIndex=getSections().length;addSec('${safeId(b.type)}')"><span>+ ${escHtml(b.name)}</span><span style="font-size:10px;color:var(--muted-fg)">${escHtml(b.group)}</span></button>`).join('') +
@@ -1108,13 +1124,49 @@
   function openRevisionModal() {
     const revs = getRevisions();
     document.getElementById('revList').innerHTML = revs.map((r, i) => `<div class="audit-row"><div style="font-size:11.5px"><strong>v${r.v}</strong> · ${escHtml(r.at)} (${escHtml(r.by)}) — <span style="color:var(--muted-fg)">${escHtml(r.note)}</span></div><button class="btn" style="height:26px;font-size:10.5px" onclick="restoreRev(${i})">${t('restore_btn')}</button></div>`).join('');
-    document.getElementById('jsonArea').value = JSON.stringify({ page: currentPageKey, sections: getSections() }, null, 2);
+    document.getElementById('jsonArea').value = JSON.stringify({ page: currentPageKey, blocks: getSections() }, null, 2);
     document.getElementById('revModal').classList.add('open');
   }
   function closeRevisionModal() { document.getElementById('revModal').classList.remove('open'); }
   function restoreRev(i) { const revs = getRevisions(); if (!revs[i]) return; pushHistory(); setSections(structuredClone(revs[i].snapshot)); closeRevisionModal(); renderAll(); showToast(`Restored v${revs[i].v} to draft`); }
-  function copyJson() { navigator.clipboard?.writeText(document.getElementById('jsonArea').value); showToast('JSON copied to clipboard'); }
-  function importJson() { try { const parsed = JSON.parse(document.getElementById('jsonArea').value); const arr = Array.isArray(parsed) ? parsed : parsed.sections; if (!Array.isArray(arr)) throw new Error(); const cleaned = arr.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 100).map((x, i) => ({ ...x, id: safeId(x.id, 'imp' + i + '_'), ...(Array.isArray(x.slides) ? { slides: x.slides.filter(sl => sl && typeof sl === 'object') } : (x.slides !== undefined ? { slides: [] } : {})), ...(Array.isArray(x.catIds) ? { catIds: x.catIds } : (x.catIds !== undefined ? { catIds: [] } : {})) })); pushHistory(); setSections(cleaned); closeRevisionModal(); renderAll(); showToast('JSON imported!'); } catch { showToast('Invalid JSON'); } }
+  async function copyJson() {
+    const area = document.getElementById('jsonArea');
+    const text = area ? area.value : '';
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try { await navigator.clipboard.writeText(text); copied = true; } catch (_) {}
+    }
+    if (!copied && area) {
+      area.select();
+      try { copied = document.execCommand('copy'); } catch (_) { copied = false; }
+    }
+    showToast(copied ? 'JSON copied to clipboard' : 'Select and press Ctrl+C to copy');
+  }
+  function importJson() {
+    try {
+      const parsed = JSON.parse(document.getElementById('jsonArea').value);
+      const arr = Array.isArray(parsed) ? parsed : (parsed?.blocks ?? parsed?.draftBlocks ?? parsed?.sections);
+      if (!Array.isArray(arr)) throw new Error();
+      const seenIds = new Set();
+      const cleaned = arr.filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 100).map((x, i) => {
+        let nextId = safeId(x.id, 'imp' + i + '_');
+        if (seenIds.has(nextId)) nextId = 'imp' + i + '_' + Date.now() + '_' + i;
+        seenIds.add(nextId);
+        return {
+          ...x,
+          id: nextId,
+          type: toScalarStr(x.type) || 'cta',
+          title: x.title !== undefined ? toScalarStr(x.title) : undefined,
+          subtitle: x.subtitle !== undefined ? toScalarStr(x.subtitle) : undefined,
+          code: x.code !== undefined ? toScalarStr(x.code) : undefined,
+          note: x.note !== undefined ? toScalarStr(x.note) : undefined,
+          ...(Array.isArray(x.slides) ? { slides: x.slides.filter(sl => sl && typeof sl === 'object').map(sl => ({ ...sl, title: toScalarStr(sl.title), subtitle: toScalarStr(sl.subtitle), btn: toScalarStr(sl.btn), alt: toScalarStr(sl.alt), schedule: toScalarStr(sl.schedule) })) } : (x.slides !== undefined ? { slides: [] } : {})),
+          ...(Array.isArray(x.catIds) ? { catIds: x.catIds.map(toScalarStr).filter(Boolean) } : (x.catIds !== undefined ? { catIds: [] } : {})),
+        };
+      });
+      pushHistory(); setSections(cleaned); closeRevisionModal(); renderAll(); showToast('JSON imported!');
+    } catch { showToast('Invalid JSON'); }
+  }
   function publishPage() {
     const { issues } = runAudit(); const errs = issues.filter(i => i.severity === 'err');
     if (errs.length) { openAuditModal(); showToast(`Blocked: ${errs.length} critical audit error(s)!`); return; }
@@ -1131,7 +1183,7 @@
     const list = rawList.filter(c => (!q || c.name.toLowerCase().includes(q)) && (!onlyHome || c.home));
 
     document.getElementById('catCrumb').innerHTML = parent
-      ? `<button class="crumb-link" onclick="drillParentId=null;selectedCatIds.clear();renderVisualCats()">← ${t('root_cats')}</button><span style="color:var(--muted-fg)">/</span><span>${parent.name} (${rawList.length})</span>`
+      ? `<button class="crumb-link" onclick="drillParentId=null;selectedCatIds.clear();renderVisualCats()">← ${t('root_cats')}</button><span style="color:var(--muted-fg)">/</span><span>${escHtml(parent.name)} (${rawList.length})</span>`
       : `<span>${t('root_cats')} (${rawList.length})</span><span class="pill">Live Storefront Card</span>`;
 
     document.getElementById('bulkHideBtn').style.display = selectedCatIds.size ? 'inline-flex' : 'none';
@@ -1139,16 +1191,16 @@
 
     const grid = document.getElementById('vcatGrid');
     grid.innerHTML = list.map(c => `
-      <div class="vcat-card ${!c.home ? 'off' : ''} ${selectedCatIds.has(c.id) ? 'selected' : ''}" draggable="true" data-cid="${c.id}">
+      <div class="vcat-card ${!c.home ? 'off' : ''} ${selectedCatIds.has(c.id) ? 'selected' : ''}" draggable="true" data-cid="${safeId(c.id)}">
         <div class="vcat-stage">
           <span class="vcat-num">#${rawList.indexOf(c) + 1}</span>
-          <input type="checkbox" style="position:absolute;top:8px;inset-inline-end:8px;cursor:pointer" ${selectedCatIds.has(c.id)?'checked':''} onchange="toggleSelectCat('${c.id}')" />
+          <input type="checkbox" style="position:absolute;top:8px;inset-inline-end:8px;cursor:pointer" ${selectedCatIds.has(c.id)?'checked':''} onchange="toggleSelectCat('${safeId(c.id)}')" />
           ${IMG[c.img] || IMG.pen_plastic}
-          <button class="vcat-cover-btn" onclick="event.stopPropagation();cycleCatCover('${c.id}')">${t('cover_btn')}</button>
+          <button class="vcat-cover-btn" onclick="event.stopPropagation();cycleCatCover('${safeId(c.id)}')">${t('cover_btn')}</button>
         </div>
         <div class="vcat-body">
           <div>
-            <div style="font-size:12.5px;font-weight:700">${c.name}</div>
+            <div style="font-size:12.5px;font-weight:700">${escHtml(c.name)}</div>
             <div style="font-size:10.5px;color:var(--muted-fg)">${c.count} items${!parent && c.children ? ` · ${c.children.length} sub` : ''}</div>
           </div>
           <div class="vcat-actions">
@@ -1169,10 +1221,11 @@
       el.addEventListener('drop', (e) => {
         e.preventDefault(); el.classList.remove('drag-over');
         const target = rawList.findIndex(x => x.id === el.dataset.cid);
-        if (dragCatIdx === null || dragCatIdx === target) return;
+        if (dragCatIdx === null || dragCatIdx < 0 || dragCatIdx >= rawList.length || target < 0 || dragCatIdx === target) { dragCatIdx = null; return; }
         const [m] = rawList.splice(dragCatIdx, 1); rawList.splice(target, 0, m);
         dragCatIdx = null; renderVisualCats(); renderAll();
       });
+      el.addEventListener('dragend', () => { dragCatIdx = null; el.classList.remove('drag-over'); });
     });
   }
   function toggleCatHome(cid, val) { const list = drillParentId ? findCat(drillParentId).children : catData; const item = list.find(x => x.id === cid); if (item) { item.home = val; renderVisualCats(); renderAll(); } }
@@ -1180,7 +1233,7 @@
   function bulkToggleCats(val) { const list = drillParentId ? findCat(drillParentId).children : catData; list.forEach(c => { if (selectedCatIds.has(c.id)) c.home = val; }); selectedCatIds.clear(); renderVisualCats(); renderAll(); showToast('Bulk visibility updated'); }
   function cycleCatCover(cid) { const list = drillParentId ? findCat(drillParentId).children : catData; const item = list.find(x => x.id === cid); if (!item) return; item.img = IMG_KEYS[(IMG_KEYS.indexOf(item.img) + 1) % IMG_KEYS.length]; renderVisualCats(); renderAll(); showToast(`Updated cover image for "${item.name}"`); }
 
-  function switchPage(key) { currentPageKey = key; historyStack = []; redoStack = []; updateHistoryBtns(); renderAll(); }
+  function switchPage(key) { currentPageKey = key; dragSecIdx = null; dragCustomCard = null; historyStack = []; redoStack = []; updateHistoryBtns(); renderAll(); }
   function toggleOutline() { document.getElementById('outlineRail').classList.toggle('collapsed'); }
   function showToast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); if (toastTimer) clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.classList.remove('show'); toastTimer = null; }, 2400); }
   function renderAll() { renderCanvas(); renderOutline(); updateAuditBadge(); }

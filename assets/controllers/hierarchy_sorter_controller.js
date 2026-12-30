@@ -175,8 +175,10 @@ export default class extends Controller {
 
     async editCover(event) {
         event.stopPropagation();
-        const nodeId = event.currentTarget.dataset.nodeId;
+        const btn = event.currentTarget;
+        const nodeId = btn.dataset.nodeId;
         if (!nodeId) return;
+        const currentCover = btn.dataset.currentCover || '';
 
         const applyPicked = async (file) => {
             const picked = Array.isArray(file) ? file[0] : file;
@@ -191,10 +193,12 @@ export default class extends Controller {
         const openFn = window.LiveUXFileManager?.open || window.LiveUXFileManager?.openPicker;
         if (typeof openFn === 'function') {
             let handledByCallback = false;
+            const profile = this.element.dataset.pickerProfile || undefined;
             try {
                 const result = await openFn({
                     mode: 'modal',
                     multiple: false,
+                    ...(profile ? { profile } : {}),
                     onSelect: async (file) => {
                         handledByCallback = true;
                         try {
@@ -214,7 +218,7 @@ export default class extends Controller {
         }
 
         const promptLabel = this.element.dataset.promptCover || 'Cover image URL or path:';
-        const path = window.prompt(promptLabel);
+        const path = window.prompt(promptLabel, currentCover);
         if (path !== null) {
             await this._callAction('updateCoverImage', { nodeId, imagePath: path.trim() || null });
         }

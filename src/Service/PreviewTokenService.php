@@ -27,6 +27,9 @@ final class PreviewTokenService
         if (trim($this->secret) === '') {
             throw new InvalidArgumentException('PreviewTokenService requires a non-empty secret.');
         }
+        if ($pageKey->isInternal()) {
+            throw new InvalidArgumentException('Preview tokens cannot be generated for internal documents.');
+        }
 
         $boundedTtl = min(self::MAX_TTL_SECONDS, max(60, $ttlSeconds));
         $expiresAt = $this->now() + $boundedTtl;
@@ -38,7 +41,7 @@ final class PreviewTokenService
 
     public function isValid(string $token, PageKey $expectedPageKey): bool
     {
-        if (trim($this->secret) === '' || $token === '' || strlen($token) > 512) {
+        if ($expectedPageKey->isInternal() || trim($this->secret) === '' || $token === '' || strlen($token) > 512) {
             return false;
         }
 

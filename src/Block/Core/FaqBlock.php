@@ -24,12 +24,17 @@ final class FaqBlock extends AbstractPageBlock implements ResetInterface
 {
     private const int MAX_ITEMS = 40;
 
-    /** Search engines expect at most one FAQPage object per page; later FAQ blocks skip the markup. */
-    private bool $schemaEmitted = false;
+    /**
+     * Search engines expect at most one FAQPage object per page; tracked per PageKey
+     * so rendering multiple PageKeys in one request never suppresses FAQ schema on other pages.
+     *
+     * @var array<string, true>
+     */
+    private array $schemaEmittedPages = [];
 
     public function reset(): void
     {
-        $this->schemaEmitted = false;
+        $this->schemaEmittedPages = [];
     }
 
     public function getSchema(): BlockSchema
@@ -55,9 +60,15 @@ final class FaqBlock extends AbstractPageBlock implements ResetInterface
         $data['jsonLd'] = null;
 
         $wantsSchema = ($data['emitSchema'] ?? true) !== false && !$context->isEditor;
-        if ($wantsSchema && !$this->schemaEmitted) {
+        $pageId = $context->pageKey->toString();
+        if ($wantsSchema && !isset($this->schemaEmittedPages[$pageId])) {
             $data['jsonLd'] = $this->buildJsonLd($data['items']);
-            $this->schemaEmitted = $data['jsonLd'] !== null;
+            if ($data['jsonLd'] !== null) {
+                if (count($this->schemaEmittedPages) >= 128) {
+                    array_shift($this->schemaEmittedPages);
+                }
+                $this->schemaEmittedPages[$pageId] = true;
+            }
         }
 
         return $data;
@@ -82,8 +93,10 @@ final class FaqBlock extends AbstractPageBlock implements ResetInterface
             if (!is_array($item)) {
                 continue;
             }
-            $question = is_string($item['question'] ?? null) ? trim($item['question']) : '';
-            $answer = is_string($item['answer'] ?? null) ? trim($item['answer']) : '';
+            $rawQ = is_string($item['question'] ?? null) ? $item['question'] : '';
+            $rawA = is_string($item['answer'] ?? null) ? $item['answer'] : '';
+            $question = trim((string) preg_replace('/[\t\r\n]+/', ' ', (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', '', $rawQ)));
+            $answer = trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', '', str_replace(["\r\n", "\r"], "\n", $rawA)));
             if ($question === '' || $answer === '') {
                 continue;
             }

@@ -65,12 +65,12 @@ final readonly class BlockInstance
     {
         $slots = [];
         if ($depth < 6 && is_array($raw['slots'] ?? null)) {
-            foreach ($raw['slots'] as $slotName => $children) {
+            foreach (array_slice($raw['slots'], 0, 32, true) as $slotName => $children) {
                 if (!is_string($slotName) || !is_array($children)) {
                     continue;
                 }
                 $parsedChildren = [];
-                foreach ($children as $childRaw) {
+                foreach (array_slice($children, 0, 200) as $childRaw) {
                     if (is_array($childRaw)) {
                         $parsedChildren[] = self::fromArray($childRaw, $depth + 1);
                     }
@@ -88,6 +88,9 @@ final readonly class BlockInstance
         }
 
         $rawId = is_string($raw['id'] ?? null) ? trim($raw['id']) : '';
+        $rawGlobalRef = is_string($raw['globalRef'] ?? null)
+            ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $raw['globalRef'])), 0, 120)
+            : '';
 
         return new self(
             id: $rawId !== '' ? mb_substr($rawId, 0, 64) : 'blk_' . bin2hex(random_bytes(5)),
@@ -100,7 +103,7 @@ final readonly class BlockInstance
             visibility: self::normalizeVisibility($raw['visibility'] ?? null),
             schedule: $schedule,
             locked: self::toBool($raw['locked'] ?? false, false),
-            globalRef: is_string($raw['globalRef'] ?? null) && $raw['globalRef'] !== '' ? $raw['globalRef'] : null,
+            globalRef: $rawGlobalRef !== '' ? $rawGlobalRef : null,
             note: is_string($raw['note'] ?? null) ? $raw['note'] : '',
         );
     }

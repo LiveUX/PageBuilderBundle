@@ -91,7 +91,12 @@ final class ImportPageCommand extends Command
         }
 
         $codePart = trim(explode('::', $rawKey)[0]);
-        if (preg_match('/^__pb_[a-z0-9_]{1,40}$/', $codePart) !== 1 && PageKey::sanitizeSegment($codePart, '', 64) === '') {
+        if (str_starts_with(strtolower($codePart), '__pb_')) {
+            $io->error('Cannot import directly into a reserved internal PageBuilder key.');
+
+            return Command::FAILURE;
+        }
+        if (PageKey::sanitizeSegment($codePart, '', 64) === '') {
             $io->error(sprintf('Invalid page key "%s": code segment must contain alphanumeric ASCII characters.', $rawKey));
 
             return Command::FAILURE;
@@ -126,7 +131,7 @@ final class ImportPageCommand extends Command
             if (!is_array($item) || $totalBlocks >= 1000) {
                 continue;
             }
-            $sanitized = $this->sanitizeBlockTree(BlockInstance::fromArray($item), $seenIds, $totalBlocks, 0);
+            $sanitized = $this->sanitizeBlockTree($item, $seenIds, $totalBlocks, 0);
             if ($sanitized !== null) {
                 $blocks[] = $sanitized;
             }
@@ -156,10 +161,18 @@ final class ImportPageCommand extends Command
     }
 
     /**
-     * @param array<string, true> $seenIds
+     * @param array<string, mixed> $raw
+     * @param array<string, true>  $seenIds
      */
-    private function sanitizeBlockTree(BlockInstance $block, array &$seenIds, int &$totalBlocks, int $depth): ?BlockInstance
+    private function sanitizeBlockTree(array $raw, array &$seenIds, int &$totalBlocks, int $depth): ?BlockInstance
     {
+        if ($totalBlocks >= 1000) {
+            return null;
+        }
+        $rawSlots = is_array($raw['slots'] ?? null) ? $raw['slots'] : [];
+        $raw['slots'] = [];
+        $block = BlockInstance::fromArray($raw);
+
         if ($depth > 0 && $this->blockRegistry !== null && $this->blockRegistry->has($block->type)) {
             $meta = $this->blockRegistry->getMetadata($block->type);
             if ($meta !== null && !$meta->allowInSlots) {
@@ -196,7 +209,7 @@ final class ImportPageCommand extends Command
             schemaVersion: $schemaVersion,
             active: $block->active,
             data: $data,
-            slots: $block->slots,
+            slots: [],
             style: $block->style,
             visibility: $block->visibility,
             schedule: $block->schedule,
@@ -210,19 +223,22 @@ final class ImportPageCommand extends Command
             $allowedSlots = $handler instanceof SlotContainerInterface
                 ? array_keys($handler->getSlotDefinitions($upgradedForSlots))
                 : null;
-            foreach (array_slice($block->slots, 0, 10, true) as $slotName => $children) {
-                if (!is_string($slotName) || preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/', $slotName) !== 1) {
+            foreach (array_slice($rawSlots, 0, 10, true) as $slotName => $children) {
+                if (!is_string($slotName) || !is_array($children) || preg_match('/^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/', $slotName) !== 1) {
                     continue;
                 }
                 if ($allowedSlots !== null && !in_array($slotName, $allowedSlots, true)) {
                     continue;
                 }
                 $cleanChildren = [];
-                foreach (array_slice($children, 0, 20) as $child) {
+                foreach (array_slice($children, 0, 20) as $childRaw) {
                     if ($totalBlocks >= 1000) {
                         break;
                     }
-                    $sanitizedChild = $this->sanitizeBlockTree($child, $seenIds, $totalBlocks, $depth + 1);
+                    if (!is_array($childRaw)) {
+                        continue;
+                    }
+                    $sanitizedChild = $this->sanitizeBlockTree($childRaw, $seenIds, $totalBlocks, $depth + 1);
                     if ($sanitizedChild !== null) {
                         $cleanChildren[] = $sanitizedChild;
                     }

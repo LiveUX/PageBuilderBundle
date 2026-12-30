@@ -87,8 +87,11 @@ final class InMemoryStorage implements PageStorageInterface
         $effectiveBase = $draftBlocks !== null
             ? $base->withDraft($draftBlocks, $draftMeta, $nextVersion, $now, $updatedBy)
             : $base;
+        $resolvedSchedule = ($draftMeta === null && $schedule !== null && $schedule->meta === [])
+            ? new PageSchedule($schedule->publishAt, $schedule->blocks, $effectiveBase->draftMeta, $schedule->scheduledBy)
+            : $schedule;
 
-        return $this->store($effectiveBase->withSchedule($schedule, $nextVersion, $now, $updatedBy));
+        return $this->store($effectiveBase->withSchedule($resolvedSchedule, $nextVersion, $now, $updatedBy));
     }
 
     public function delete(PageKey $key): void
@@ -121,13 +124,31 @@ final class InMemoryStorage implements PageStorageInterface
         return $keys;
     }
 
-    public function findUsages(string $refType, string $refId, bool $prefixMatch = false): array
+    /**
+     * @param list<string> $refIds
+     *
+     * @return list<ReferenceUsage>
+     */
+    public function findUsagesMany(string $refType, array $refIds, bool $prefixMatch = false): array
     {
-        $base = rtrim($refId, '/');
-        if ($prefixMatch && $base === '') {
+        $targets = [];
+        foreach ($refIds as $rawId) {
+            if ($rawId === '') {
+                continue;
+            }
+            if ($prefixMatch) {
+                $base = rtrim($rawId, '/');
+                if ($base !== '') {
+                    $targets[$base] = $base . '/';
+                }
+            } else {
+                $targets[$rawId] = true;
+            }
+        }
+        if ($targets === []) {
             return [];
         }
-        $prefix = $base . '/';
+
         $matches = [];
         foreach ($this->references as $usages) {
             foreach ($usages as $usage) {
@@ -135,16 +156,24 @@ final class InMemoryStorage implements PageStorageInterface
                     continue;
                 }
                 if ($prefixMatch) {
-                    if ($usage->refId === $base || str_starts_with($usage->refId, $prefix)) {
-                        $matches[] = $usage;
+                    foreach ($targets as $base => $prefix) {
+                        if ($usage->refId === (string) $base || str_starts_with($usage->refId, (string) $prefix)) {
+                            $matches[] = $usage;
+                            break;
+                        }
                     }
-                } elseif ($usage->refId === $refId) {
+                } elseif (isset($targets[$usage->refId])) {
                     $matches[] = $usage;
                 }
             }
         }
 
         return $matches;
+    }
+
+    public function findUsages(string $refType, string $refId, bool $prefixMatch = false): array
+    {
+        return $this->findUsagesMany($refType, $refId !== '' ? [$refId] : [], $prefixMatch);
     }
 
     private function baseFor(PageKey $key, ?int $expectedVersion): PageDocument

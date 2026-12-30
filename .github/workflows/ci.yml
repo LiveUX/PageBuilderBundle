@@ -3,6 +3,7 @@ name: CI
 on:
     push:
         branches: [main, '0.*', '1.*']
+        tags: ['*']
     pull_request:
         branches: [main, '0.*', '1.*']
 
@@ -45,6 +46,14 @@ jobs:
             - name: Validate composer.json
               run: composer validate --strict
 
+            - name: Lint PHP syntax
+              run: find src config tests -name '*.php' -print0 | xargs -0 -n1 php -l
+
+            - name: Enable Symfony Flex for version matrix filtering
+              run: |
+                  composer config --no-plugins allow-plugins.symfony/flex true
+                  composer require --dev --no-update "symfony/flex:>=2.10"
+
             - name: Constrain Symfony version (${{ matrix.symfony }})
               run: |
                   composer require --no-update \
@@ -65,12 +74,13 @@ jobs:
                     "symfony/yaml:${{ matrix.symfony }}"
 
             - name: Install Composer dependencies
+              env:
+                  SYMFONY_REQUIRE: ${{ matrix.symfony }}
               run: |
-                  composer update --prefer-dist --prefer-stable --no-interaction --no-progress
+                  composer update --prefer-dist --prefer-stable --no-interaction --no-progress --no-scripts
+                  git checkout -- src config
+                  rm -rf bin public config/bundles.php config/preload.php config/routes.yaml config/packages src/Kernel.php
                   composer show 'symfony/*'
-
-            - name: Lint PHP syntax
-              run: find src config tests -name '*.php' -print0 | xargs -0 -n1 php -l
 
             - name: Run PHPUnit test suite
               run: php -d memory_limit=512M vendor/bin/phpunit

@@ -19,11 +19,17 @@ use Throwable;
 final class LiveUXHubDataCollector extends DataCollector
 {
     /**
+     * @var list<array{id: string, label: string, template: string, priority: int}>
+     */
+    private array $panels = [];
+
+    /**
      * @param list<array{id: string, label: string, template: string, priority: int}> $panels
      */
     public function __construct(
-        private readonly array $panels = [],
+        array $panels = [],
     ) {
+        $this->panels = $panels;
         $this->data = [
             'panels' => $panels,
         ];
@@ -31,8 +37,10 @@ final class LiveUXHubDataCollector extends DataCollector
 
     public function collect(Request $request, Response $response, ?Throwable $exception = null): void
     {
+        $panels = $this->panels !== [] ? $this->panels : $this->getPanels();
+        $this->panels = $panels;
         $this->data = [
-            'panels' => $this->panels,
+            'panels' => $panels,
         ];
     }
 
@@ -44,7 +52,7 @@ final class LiveUXHubDataCollector extends DataCollector
     public function reset(): void
     {
         $this->data = [
-            'panels' => $this->panels,
+            'panels' => $this->panels !== [] ? $this->panels : $this->getPanels(),
         ];
     }
 
@@ -147,8 +155,15 @@ final class LiveUXHubDataCollector extends DataCollector
                 continue;
             }
             $item = ['label' => $entryLabel, 'value' => $entryValue];
-            if (is_string($entry['status'] ?? null) && $entry['status'] !== '') {
-                $item['status'] = $entry['status'];
+            $rawMetricStatus = is_string($entry['status'] ?? null) ? $entry['status'] : '';
+            $mappedStatus = match ($rawMetricStatus) {
+                'red', 'error' => 'red',
+                'yellow', 'warning' => 'yellow',
+                'green', 'success' => 'green',
+                default => '',
+            };
+            if ($mappedStatus !== '') {
+                $item['status'] = $mappedStatus;
             }
             $metrics[] = $item;
         }

@@ -24,13 +24,14 @@ final class UiTranslator
      */
     public function trans(string $key, string $default, array $parameters = []): string
     {
+        $cleanParams = $this->placeholders($parameters);
         if ($this->translator === null) {
-            return $default !== '' ? strtr($default, $this->placeholders($parameters)) : $key;
+            return $default !== '' ? strtr($default, $cleanParams) : $key;
         }
 
-        $translated = $this->translator->trans($key, $parameters, self::DOMAIN);
+        $translated = $this->translator->trans($key, $cleanParams, self::DOMAIN);
 
-        return $translated !== $key ? $translated : strtr($default, $this->placeholders($parameters));
+        return $translated !== $key ? $translated : strtr($default, $cleanParams);
     }
 
     /**

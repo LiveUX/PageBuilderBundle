@@ -55,6 +55,8 @@ final class PageBuilderExtension extends AbstractExtension
             new TwigFunction('pb_asset_url', [$this, 'resolveAssetUrl'], ['needs_environment' => true]),
             new TwigFunction('pb_studio_entry_stylesheets', [$this, 'renderStudioEntryStylesheets'], ['needs_environment' => true, 'is_safe' => ['html']]),
             new TwigFunction('pb_studio_entry_javascripts', [$this, 'renderStudioEntryJavascripts'], ['needs_environment' => true, 'is_safe' => ['html']]),
+            new TwigFunction('pb_menu_is_active', [$this, 'isMenuItemActive'], ['needs_environment' => true]),
+            new TwigFunction('pb_menu_icon', [$this, 'renderMenuIcon'], ['needs_environment' => true, 'is_safe' => ['html']]),
         ];
     }
 
@@ -103,14 +105,38 @@ final class PageBuilderExtension extends AbstractExtension
         return '';
     }
 
+    public function isMenuItemActive(Environment $twig, mixed $item): bool
+    {
+        return (bool) $this->invokeTwigFunctionRaw($twig, 'liveux_menu_is_active', [$item]);
+    }
+
+    public function renderMenuIcon(Environment $twig, mixed $icon): string
+    {
+        if (!is_string($icon) || $icon === '') {
+            return '';
+        }
+
+        return $this->invokeTwigFunction($twig, 'liveux_menu_icon', [$icon]);
+    }
+
     /**
      * @param list<mixed> $args
      */
     private function invokeTwigFunction(Environment $twig, string $name, array $args): string
     {
+        $result = $this->invokeTwigFunctionRaw($twig, $name, $args);
+
+        return is_scalar($result) || $result instanceof \Stringable ? (string) $result : '';
+    }
+
+    /**
+     * @param list<mixed> $args
+     */
+    private function invokeTwigFunctionRaw(Environment $twig, string $name, array $args): mixed
+    {
         $fn = $twig->getFunction($name);
         if ($fn === null) {
-            return '';
+            return null;
         }
 
         try {
@@ -119,19 +145,17 @@ final class PageBuilderExtension extends AbstractExtension
                 $callable = [$twig->getRuntime($callable[0]), $callable[1]];
             }
             if (!is_callable($callable)) {
-                return '';
+                return null;
             }
 
             if ($fn->needsEnvironment()) {
                 array_unshift($args, $twig);
             }
 
-            $result = $callable(...$args);
+            return $callable(...$args);
         } catch (\InvalidArgumentException | \RuntimeException | RuntimeError) {
-            return '';
+            return null;
         }
-
-        return is_scalar($result) || $result instanceof \Stringable ? (string) $result : '';
     }
 
     /**
@@ -251,7 +275,10 @@ final class PageBuilderExtension extends AbstractExtension
         if ($isPreview) {
             $this->preview->markPreviewResponse();
         }
-        if ($doc === null || (!$isPreview && $doc->effectivePublishedBlocks() === null)) {
+        if ($doc === null) {
+            return $isPreview ? $this->metaTag('name', 'robots', 'noindex, nofollow') : '';
+        }
+        if (!$isPreview && $doc->effectivePublishedBlocks() === null) {
             return '';
         }
 
@@ -275,7 +302,7 @@ final class PageBuilderExtension extends AbstractExtension
             $tags[] = $this->metaTag('property', 'og:description', $description);
         }
         $tags[] = $this->metaTag('property', 'og:type', 'website');
-        $request = $this->requestStack?->getCurrentRequest();
+        $request = $this->requestStack?->getMainRequest() ?? $this->requestStack?->getCurrentRequest();
         if ($request !== null) {
             $tags[] = $this->metaTag('property', 'og:url', $request->getUriForPath($request->getPathInfo()));
         }
@@ -380,7 +407,7 @@ final class PageBuilderExtension extends AbstractExtension
 
     private function makeKey(string $code, string $locale, string $theme, string $channel): ?PageKey
     {
-        if (str_starts_with(trim($code), '__pb_')) {
+        if (str_starts_with(strtolower(trim($code)), '__pb_')) {
             return null;
         }
         $safeCode = PageKey::sanitizeSegment($code, '', 64);
@@ -400,20 +427,26 @@ final class PageBuilderExtension extends AbstractExtension
 
     private function absoluteUrl(?string $url): ?string
     {
-        if ($url === null || $url === '') {
+        if ($url === null || $url === '' || preg_match('/[\x00-\x1F\x7F<>"\'`]/', $url) === 1) {
             return null;
         }
-        if (preg_match('~^https?://~i', $url) === 1) {
-            return $url;
+        $request = $this->requestStack?->getMainRequest() ?? $this->requestStack?->getCurrentRequest();
+        if (preg_match('~^https?://~i', $url) === 1 || str_starts_with($url, '//')) {
+            $candidate = str_starts_with($url, '//') ? (($request?->getScheme() ?? 'https') . ':' . $url) : $url;
+            if (preg_match('/\s/', $candidate) === 1) {
+                return null;
+            }
+            $parts = parse_url($candidate);
+            $host = is_array($parts) ? ($parts['host'] ?? null) : null;
+
+            return (is_array($parts) && !isset($parts['user']) && !isset($parts['pass']) && is_string($host) && \LiveUX\PageBuilderBundle\Security\LinkValidator::isValidHttpHost($host))
+                ? $candidate
+                : null;
         }
-        if (str_starts_with($url, '//')) {
-            $scheme = $this->requestStack?->getCurrentRequest()?->getScheme() ?? 'https';
-
-            return $scheme . ':' . $url;
+        if (str_contains($url, ':')) {
+            return null;
         }
 
-        $request = $this->requestStack?->getCurrentRequest();
-
-        return $request !== null ? $request->getSchemeAndHttpHost() . '/' . ltrim($url, '/') : $url;
+        return $request !== null ? $request->getSchemeAndHttpHost() . '/' . ltrim($url, '/') : '/' . ltrim($url, '/');
     }
 }

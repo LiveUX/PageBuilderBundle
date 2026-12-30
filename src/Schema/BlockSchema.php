@@ -240,6 +240,12 @@ final class BlockSchema
                         return is_int($choice) && is_numeric($strVal) ? $choice : $strVal;
                     }
                 }
+                if (($field->options['allowUnlisted'] ?? false) === true) {
+                    $trimmed = trim($strVal);
+                    if ($trimmed === '' || preg_match('/^[A-Za-z0-9_.:-]{1,64}$/', $trimmed) === 1) {
+                        return $trimmed;
+                    }
+                }
             }
 
             if (is_int($field->default)) {
@@ -256,7 +262,7 @@ final class BlockSchema
                 return [];
             }
             if (!is_array($value)) {
-                return is_array($field->default) ? $field->default : [];
+                return is_array($field->default) ? $this->sanitizeRepeaterItems($field, $field->default, $depth) : [];
             }
 
             return $this->sanitizeRepeaterItems($field, $value, $depth);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace LiveUX\PageBuilderBundle\Experiment;
 
+use LiveUX\PageBuilderBundle\Preview\PreviewContext;
 use LiveUX\PageBuilderBundle\Renderer\AudienceVisibilityRule;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -40,7 +41,7 @@ final class AbCookieResponseListener
         $response->headers->removeCacheControlDirective('max-age');
         $response->headers->addCacheControlDirective('no-cache');
         $response->setVary('Cookie', false);
-        if (!$isMain || $pending === []) {
+        if (!$isMain || $pending === [] || $request->attributes->get(PreviewContext::REQUEST_ATTRIBUTE) === true) {
             return;
         }
 

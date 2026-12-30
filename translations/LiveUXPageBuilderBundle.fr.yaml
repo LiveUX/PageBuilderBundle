@@ -57,6 +57,7 @@ page_builder:
     target_code: 'Code de la page cible'
     target_locale: 'Langue cible'
     target_theme: 'Thème cible'
+    target_channel: 'Canal cible'
     copy_page_btn: 'Créer une copie'
     saved_sections: 'Sections enregistrées'
     save_as_section: 'Enregistrer comme section réutilisable'

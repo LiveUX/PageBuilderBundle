@@ -1,7 +1,7 @@
 {% set pickerPrefix = idPrefix|default('') is not empty ? idPrefix ~ '-' : '' %}
 {% set listId = 'pb-picker-list-' ~ pickerPrefix ~ blockId ~ '-' ~ field %}
 {% set hasQuery = query|trim is not empty %}
-<div {{ attributes.defaults({class: 'pb-root pb-picker', 'data-controller': 'liveux--page-builder--entity-picker'}) }}>
+<div {{ attributes.defaults({class: 'pb-root pb-picker', 'data-controller': 'liveux--page-builder--entity-picker', 'data-action': 'focusout->liveux--page-builder--entity-picker#onFocusOut'}) }}>
     {% set selected = this.selectedItems %}
     {% if selected is not empty %}
         <div class="pb-picker-chips">
@@ -49,7 +49,7 @@
                     aria-selected="false"
                     class="pb-picker-option"
                     data-liveux--page-builder--entity-picker-target="option"
-                    data-action="mouseenter->liveux--page-builder--entity-picker#onHoverOption live#action"
+                    data-action="pointerdown->liveux--page-builder--entity-picker#onOptionPointerDown click->liveux--page-builder--entity-picker#onOptionClick mouseenter->liveux--page-builder--entity-picker#onHoverOption live#action"
                     data-live-action-param="select"
                     data-live-item-id-param="{{ row.id }}"
                 >

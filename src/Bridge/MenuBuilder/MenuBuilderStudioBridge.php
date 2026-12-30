@@ -38,6 +38,33 @@ final class MenuBuilderStudioBridge
         $this->editorUrlPattern = trim($editorUrlPattern);
     }
 
+    public static function isValidMenuCode(string $code, int $maxLength = 64): bool
+    {
+        $trimmed = trim($code);
+        if ($trimmed === '' || strlen($trimmed) > $maxLength) {
+            return false;
+        }
+        if (preg_match('/^[a-zA-Z0-9_-]+$/', $trimmed) !== 1) {
+            return false;
+        }
+
+        return preg_match('/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i', $trimmed) !== 1;
+    }
+
+    public static function normalizeMenuLocale(?string $locale): ?string
+    {
+        if ($locale === null) {
+            return null;
+        }
+
+        $trimmed = trim($locale);
+        if ($trimmed === '' || $trimmed === 'default') {
+            return null;
+        }
+
+        return preg_match('/^[a-zA-Z0-9_-]{2,16}$/', $trimmed) === 1 ? $trimmed : null;
+    }
+
     public function canCreateMenus(): bool
     {
         return $this->allowedMenus === [];
@@ -46,7 +73,7 @@ final class MenuBuilderStudioBridge
     public function isAllowed(string $code): bool
     {
         $trimmed = trim($code);
-        if ($trimmed === '' || preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/', $trimmed) !== 1) {
+        if (!self::isValidMenuCode($trimmed, 64)) {
             return false;
         }
 
@@ -98,22 +125,9 @@ final class MenuBuilderStudioBridge
         return $sanitized !== '' ? $sanitized : null;
     }
 
-    private function normalizeLocale(?string $locale): ?string
+    public function normalizeLocale(?string $locale): ?string
     {
-        if ($locale === null) {
-            return null;
-        }
-
-        $trimmed = trim($locale);
-        if ($trimmed === '' || $trimmed === 'default') {
-            return null;
-        }
-
-        if (preg_match('/^[a-zA-Z0-9_-]{2,24}$/', $trimmed) !== 1) {
-            return null;
-        }
-
-        return $trimmed;
+        return self::normalizeMenuLocale($locale);
     }
 
     private function menuCodeExists(string $code, ?string $locale): bool
@@ -157,6 +171,9 @@ final class MenuBuilderStudioBridge
         $slug = trim($slug, '-_');
         if ($slug === '' || preg_match('/^[a-z0-9]/', $slug) !== 1) {
             return 'menu-' . bin2hex(random_bytes(3));
+        }
+        if (preg_match('/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i', $slug) === 1) {
+            $slug = 'menu-' . $slug;
         }
 
         return substr($slug, 0, 48);

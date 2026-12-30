@@ -54,14 +54,18 @@ final class PageBuilderVoter extends Voter
             ? $this->roleHierarchy->getReachableRoleNames($directRoles)
             : $directRoles;
 
+        $editorRole = trim($this->editorRole);
+        $rawHtmlRole = trim($this->rawHtmlRole);
+
         if ($attribute === PageBuilderPermissions::RAW_HTML) {
-            if (!$this->allowRawHtml) {
+            if (!$this->allowRawHtml || $rawHtmlRole === '') {
                 return false;
             }
 
-            return in_array($this->rawHtmlRole, $roles, true);
+            return in_array($rawHtmlRole, $roles, true);
         }
 
-        return in_array($this->editorRole, $roles, true) || in_array($this->rawHtmlRole, $roles, true);
+        return ($editorRole !== '' && in_array($editorRole, $roles, true))
+            || ($rawHtmlRole !== '' && in_array($rawHtmlRole, $roles, true));
     }
 }

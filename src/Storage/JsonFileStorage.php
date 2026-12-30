@@ -104,7 +104,10 @@ final class JsonFileStorage implements PageStorageInterface
             $effectiveBase = $draftBlocks !== null
                 ? $base->withDraft($draftBlocks, $draftMeta, $nextVersion, $now, $updatedBy)
                 : $base;
-            $doc = $effectiveBase->withSchedule($schedule, $nextVersion, $now, $updatedBy);
+            $resolvedSchedule = ($draftMeta === null && $schedule !== null && $schedule->meta === [])
+                ? new PageSchedule($schedule->publishAt, $schedule->blocks, $effectiveBase->draftMeta, $schedule->scheduledBy)
+                : $schedule;
+            $doc = $effectiveBase->withSchedule($resolvedSchedule, $nextVersion, $now, $updatedBy);
             $this->writeJson($this->pageFilePath($key), $doc->toArray());
 
             return $doc;
@@ -143,7 +146,7 @@ final class JsonFileStorage implements PageStorageInterface
             if (!is_string($rawJson)) {
                 return [];
             }
-            $decoded = json_decode($rawJson, true);
+            $decoded = json_decode($rawJson, true, 64);
             if (!is_array($decoded)) {
                 return [];
             }
@@ -196,7 +199,7 @@ final class JsonFileStorage implements PageStorageInterface
             if (!is_string($rawJson)) {
                 return null;
             }
-            $decoded = json_decode($rawJson, true);
+            $decoded = json_decode($rawJson, true, 64);
             if (!is_array($decoded)) {
                 return null;
             }
@@ -292,20 +295,37 @@ final class JsonFileStorage implements PageStorageInterface
     }
 
     /**
+     * @param list<string> $refIds
+     *
+     * @return list<ReferenceUsage>
+     *
      * @throws Exception
      */
-    public function findUsages(string $refType, string $refId, bool $prefixMatch = false): array
+    public function findUsagesMany(string $refType, array $refIds, bool $prefixMatch = false): array
     {
         $pagesDir = $this->storageDir . '/pages';
         if ($this->referenceExtractor === null || !is_dir($pagesDir)) {
             return [];
         }
 
-        $base = rtrim($refId, '/');
-        if ($prefixMatch && $base === '') {
+        $targets = [];
+        foreach ($refIds as $rawId) {
+            if ($rawId === '') {
+                continue;
+            }
+            if ($prefixMatch) {
+                $base = rtrim($rawId, '/');
+                if ($base !== '') {
+                    $targets[$base] = $base . '/';
+                }
+            } else {
+                $targets[$rawId] = true;
+            }
+        }
+        if ($targets === []) {
             return [];
         }
-        $prefix = $base . '/';
+
         $matches = [];
         foreach (scandir($pagesDir) ?: [] as $file) {
             if (!str_ends_with($file, '.json')) {
@@ -321,16 +341,27 @@ final class JsonFileStorage implements PageStorageInterface
                     continue;
                 }
                 if ($prefixMatch) {
-                    if ($usage->refId === $base || str_starts_with($usage->refId, $prefix)) {
-                        $matches[] = $usage;
+                    foreach ($targets as $base => $prefix) {
+                        if ($usage->refId === (string) $base || str_starts_with($usage->refId, (string) $prefix)) {
+                            $matches[] = $usage;
+                            break;
+                        }
                     }
-                } elseif ($usage->refId === $refId) {
+                } elseif (isset($targets[$usage->refId])) {
                     $matches[] = $usage;
                 }
             }
         }
 
         return $matches;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function findUsages(string $refType, string $refId, bool $prefixMatch = false): array
+    {
+        return $this->findUsagesMany($refType, $refId !== '' ? [$refId] : [], $prefixMatch);
     }
 
     /**
@@ -348,7 +379,7 @@ final class JsonFileStorage implements PageStorageInterface
             return null;
         }
 
-        $decoded = json_decode($raw, true);
+        $decoded = json_decode($raw, true, 64);
 
         return is_array($decoded) ? PageDocument::fromArray($decoded) : null;
     }
@@ -415,7 +446,7 @@ final class JsonFileStorage implements PageStorageInterface
             if (!is_string($raw) || $raw === '') {
                 return null;
             }
-            $decoded = json_decode($raw, true);
+            $decoded = json_decode($raw, true, 64);
 
             return is_array($decoded) ? $decoded : null;
         } finally {
@@ -453,7 +484,7 @@ final class JsonFileStorage implements PageStorageInterface
     private function appendRevision(Revision $revision): void
     {
         $file = $this->revisionFilePath($revision->pageKey);
-        $existing = is_file($file) ? json_decode((string) file_get_contents($file), true) : [];
+        $existing = is_file($file) ? json_decode((string) file_get_contents($file), true, 64) : [];
         if (!is_array($existing)) {
             $existing = [];
         }

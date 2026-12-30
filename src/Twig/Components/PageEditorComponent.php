@@ -104,6 +104,10 @@ final class PageEditorComponent
     #[LiveProp]
     public int $stateRevision = 0;
 
+    /** @var array<string, int> */
+    #[LiveProp]
+    public array $controlRevs = [];
+
     public ?string $flashMessage = null;
 
     public ?string $errorMessage = null;
@@ -111,11 +115,30 @@ final class PageEditorComponent
     /** @var ?array<string, array<string, mixed>> */
     private ?array $editorPreloadedByType = null;
 
+    private ?string $editorPreloadedKey = null;
+
+    private ?string $editorPreloadedBlocksJson = null;
+
     /** @var ?list<array<string, mixed>> */
     private ?array $cachedRawBlocks = null;
 
     /** @var ?list<BlockInstance> */
     private ?array $cachedInstances = null;
+
+    private ?string $cachedBlocksSource = null;
+
+    private ?AuditReport $cachedAuditReport = null;
+
+    private ?string $cachedAuditPageKey = null;
+
+    private ?string $cachedAuditBlocksJson = null;
+
+    /** @var ?array<string, mixed> */
+    private ?array $cachedSelectedSchema = null;
+
+    private ?string $cachedSelectedId = null;
+
+    private ?string $cachedSelectedBlocksJson = null;
 
     private bool $lastWriteFailed = false;
 
@@ -146,6 +169,11 @@ final class PageEditorComponent
         return $this->menuBridge !== null;
     }
 
+    public function canImportExport(): bool
+    {
+        return $this->authChecker === null || $this->authChecker->isGranted(PageBuilderPermissions::IMPORT_EXPORT);
+    }
+
     public function canEditMenus(): bool
     {
         if ($this->menuBridge === null) {
@@ -166,6 +194,11 @@ final class PageEditorComponent
     public function canCreateMenus(): bool
     {
         return $this->canEditMenus() && $this->menuBridge !== null && $this->menuBridge->canCreateMenus();
+    }
+
+    public function getMenuEditorLocale(): ?string
+    {
+        return MenuBuilderStudioBridge::normalizeMenuLocale($this->locale);
     }
 
     public function getMenuEditorUrl(?string $code): ?string
@@ -211,11 +244,15 @@ final class PageEditorComponent
                 $menuBlockHandler->reset();
             }
         }
+        $this->cachedSelectedKey = null;
+        $this->cachedAuditKey = null;
 
         $this->updateField($blockId, 'menuCode', $menu->code, 'select');
         if ($this->lastWriteFailed) {
             return;
         }
+        $this->bumpControlRev('new-menu:' . $blockId);
+        $this->bumpControlRev('field:' . $blockId . ':menuCode');
         $this->editingMenuCode = $menu->code;
         $this->flashMessage = $this->t('page_builder.nav.flash_created', 'Menu "%name%" created. Add your links below.', [
             '%name%' => $menu->name,
@@ -258,6 +295,10 @@ final class PageEditorComponent
         $savedCode = $trimmed !== '' && $this->menuBridge->isAllowed($trimmed) ? $trimmed : $this->editingMenuCode;
         $this->editingMenuCode = null;
         $this->editorPreloadedByType = null;
+        $this->cachedSelectedId = null;
+        $this->cachedSelectedBlocksJson = null;
+        $this->cachedAuditPageKey = null;
+        $this->cachedAuditBlocksJson = null;
         $this->flashMessage = $this->t('page_builder.nav.flash_saved', 'Menu "%code%" saved and canvas updated.', [
             '%code%' => $savedCode,
         ]);
@@ -283,11 +324,18 @@ final class PageEditorComponent
     public function guardReRender(): void
     {
         $this->denyUnlessViewable();
+        $this->page = PageKey::sanitizeSegment($this->page, 'home', 64);
+        $this->locale = PageKey::sanitizeSegment($this->locale, 'default', 24);
+        $this->theme = PageKey::sanitizeSegment($this->theme, 'default', 48);
+        $this->channel = PageKey::sanitizeSegment($this->channel, 'default', 48);
         if (!in_array($this->viewport, ['desktop', 'tablet', 'mobile'], true)) {
             $this->viewport = 'desktop';
         }
         $this->selectedBlockId = $this->normalizeBoundedId($this->selectedBlockId, 64);
         $this->comparingRevisionId = $this->normalizeBoundedId($this->comparingRevisionId, 64);
+        if (!$this->canImportExport()) {
+            $this->showJson = false;
+        }
         if ($this->editingMenuCode !== null) {
             $canEdit = ($this->authChecker === null || $this->authChecker->isGranted(PageBuilderPermissions::EDIT_DRAFT))
                 && $this->canEditMenus();
@@ -360,13 +408,33 @@ final class PageEditorComponent
             return;
         }
 
-        $list = array_values(array_filter($decoded, static fn (mixed $v): bool => is_array($v)));
-        $this->writeBlocks($list, true, false, false);
+        $restoredMeta = null;
+        if (($decoded['__pb_undo'] ?? null) === 1 && is_string($decoded['blocks'] ?? null)) {
+            $blocksDecoded = json_decode($decoded['blocks'], true);
+            if (!is_array($blocksDecoded)) {
+                $this->writeUndoStack($stack);
+
+                return;
+            }
+            $list = array_values(array_filter($blocksDecoded, static fn (mixed $v): bool => is_array($v)));
+            if (is_string($decoded['meta'] ?? null)) {
+                $metaDecoded = json_decode($decoded['meta'], true);
+                $restoredMeta = is_array($metaDecoded) ? $metaDecoded : [];
+            }
+        } else {
+            $list = array_values(array_filter($decoded, static fn (mixed $v): bool => is_array($v)));
+        }
+
+        $this->writeBlocks($list, false, false, false);
         if ($this->lastWriteFailed) {
             return;
         }
+        if ($restoredMeta !== null) {
+            $this->loadPageMeta($restoredMeta);
+        }
+        $this->refreshDirtyState();
         $this->writeUndoStack($stack);
-        ++$this->stateRevision;
+        $this->bumpStateRevision();
         if ($this->selectedBlockId !== null && $this->getSelectedBlockSchema() === null) {
             $this->selectedBlockId = null;
         }
@@ -394,7 +462,7 @@ final class PageEditorComponent
      */
     public function getBlockInstances(): array
     {
-        if ($this->cachedInstances !== null) {
+        if ($this->cachedInstances !== null && $this->cachedBlocksSource === $this->blocksJson) {
             return $this->cachedInstances;
         }
 
@@ -406,12 +474,20 @@ final class PageEditorComponent
 
     public function renderBlockHtml(BlockInstance $block, int $position): string
     {
-        if ($this->editorPreloadedByType === null) {
-            $this->editorPreloadedByType = $this->pageRenderer->preloadForBlocks($this->pageKey(), $this->getBlockInstances());
+        $pageKey = $this->pageKey();
+        $pageKeyStr = $pageKey->toString();
+        if (
+            $this->editorPreloadedByType === null
+            || $this->editorPreloadedKey !== $pageKeyStr
+            || $this->editorPreloadedBlocksJson !== $this->blocksJson
+        ) {
+            $this->editorPreloadedByType = $this->pageRenderer->preloadForBlocks($pageKey, $this->getBlockInstances());
+            $this->editorPreloadedKey = $pageKeyStr;
+            $this->editorPreloadedBlocksJson = $this->blocksJson;
         }
 
         return $this->pageRenderer->renderSingleBlock(
-            pageKey: $this->pageKey(),
+            pageKey: $pageKey,
             block: $block,
             position: $position,
             isEditor: true,
@@ -425,7 +501,20 @@ final class PageEditorComponent
 
     public function getAuditReport(): AuditReport
     {
-        return $this->pageAuditor->audit($this->pageKey(), $this->getBlockInstances());
+        $pageKey = $this->pageKey();
+        $pageKeyStr = $pageKey->toString();
+        if (
+            $this->cachedAuditReport !== null
+            && $this->cachedAuditPageKey === $pageKeyStr
+            && $this->cachedAuditBlocksJson === $this->blocksJson
+        ) {
+            return $this->cachedAuditReport;
+        }
+
+        $this->cachedAuditPageKey = $pageKeyStr;
+        $this->cachedAuditBlocksJson = $this->blocksJson;
+
+        return $this->cachedAuditReport = $this->pageAuditor->audit($pageKey, $this->getBlockInstances());
     }
 
     /**
@@ -515,18 +604,27 @@ final class PageEditorComponent
             return null;
         }
 
+        if (
+            $this->cachedSelectedId === $this->selectedBlockId
+            && $this->cachedSelectedBlocksJson === $this->blocksJson
+        ) {
+            return $this->cachedSelectedSchema;
+        }
+        $this->cachedSelectedId = $this->selectedBlockId;
+        $this->cachedSelectedBlocksJson = $this->blocksJson;
+
         foreach ($this->getBlockInstances() as $block) {
             if ($block->id === $this->selectedBlockId) {
-                return $this->buildSelectedSchemaPayload($block, null, null, null);
+                return $this->cachedSelectedSchema = $this->buildSelectedSchemaPayload($block, null, null, null);
             }
 
             $nested = $this->findSelectedInSlots($block, $this->selectedBlockId);
             if ($nested !== null) {
-                return $nested;
+                return $this->cachedSelectedSchema = $nested;
             }
         }
 
-        return null;
+        return $this->cachedSelectedSchema = null;
     }
 
     /**
@@ -563,7 +661,7 @@ final class PageEditorComponent
         if ($index < 0 || $index >= count($blocks)) {
             $blocks[] = $instance->toArray();
         } else {
-            array_splice($blocks, $index, 0, [$instance->toArray()]);
+            $blocks = $this->insertPreservingLockedIndices($blocks, $index, $instance->toArray());
         }
         if (!$this->writeBlocks($blocks)) {
             return;
@@ -666,7 +764,7 @@ final class PageEditorComponent
     #[LiveAction]
     public function toggleJson(): void
     {
-        $this->denyUnlessViewable();
+        $this->denyUnless(PageBuilderPermissions::IMPORT_EXPORT);
         $this->showJson = !$this->showJson;
     }
 
@@ -674,15 +772,19 @@ final class PageEditorComponent
     public function moveBlock(#[LiveArg] string $blockId, #[LiveArg] int $direction): void
     {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        $step = $direction < 0 ? -1 : ($direction > 0 ? 1 : 0);
+        if ($step === 0) {
+            return;
+        }
         $blocks = $this->readBlocks();
 
-        if ($this->applyToBlockList($blocks, $blockId, static function (array &$list, int $idx) use ($direction): bool {
+        if ($this->applyToBlockList($blocks, $blockId, static function (array &$list, int $idx) use ($step): bool {
             if (($list[$idx]['locked'] ?? false) === true) {
                 return false;
             }
 
-            $target = $idx + $direction;
-            if ($target < 0 || $target >= count($list)) {
+            $target = $idx + $step;
+            if ($target < 0 || $target >= count($list) || ($list[$target]['locked'] ?? false) === true) {
                 return false;
             }
 
@@ -766,7 +868,7 @@ final class PageEditorComponent
                 return false;
             }
             $copy = $this->sanitizeSingleBlockTree($this->cloneRawBlock($list[$idx]), $canUseRawHtml, $depth);
-            array_splice($list, $idx + 1, 0, [$copy]);
+            $list = $this->insertPreservingLockedIndices($list, $idx + 1, $copy);
 
             return true;
         })) {
@@ -832,8 +934,8 @@ final class PageEditorComponent
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
         $blocks = $this->readBlocks();
 
-        if ($this->applyToBlockList($blocks, $blockId, static function (array &$list, int $idx): bool {
-            if (($list[$idx]['locked'] ?? false) === true) {
+        if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx): bool {
+            if ($this->hasLockedBlock($list[$idx])) {
                 return false;
             }
 
@@ -848,6 +950,79 @@ final class PageEditorComponent
         }
     }
 
+    /**
+     * @param array<string, mixed> $rawBlock
+     */
+    private function hasLockedBlock(array $rawBlock, int $depth = 0): bool
+    {
+        if (($rawBlock['locked'] ?? false) === true) {
+            return true;
+        }
+        if ($depth >= 6 || !is_array($rawBlock['slots'] ?? null)) {
+            return false;
+        }
+        foreach ($rawBlock['slots'] as $children) {
+            if (!is_array($children)) {
+                continue;
+            }
+            foreach ($children as $child) {
+                if (is_array($child) && $this->hasLockedBlock($child, $depth + 1)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $list
+     * @param array<string, mixed>       $item
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function insertPreservingLockedIndices(array $list, int $targetIndex, array $item): array
+    {
+        if ($targetIndex < 0 || $targetIndex >= count($list)) {
+            $list[] = $item;
+
+            return $list;
+        }
+
+        $lockedPositions = [];
+        $unlocked = [];
+        $unlockedInsertAt = null;
+        foreach ($list as $i => $existing) {
+            if ($i >= $targetIndex && $unlockedInsertAt === null) {
+                $unlockedInsertAt = count($unlocked);
+            }
+            if (($existing['locked'] ?? false) === true) {
+                $lockedPositions[$i] = $existing;
+            } else {
+                $unlocked[] = $existing;
+            }
+        }
+        if ($unlockedInsertAt === null) {
+            $unlocked[] = $item;
+        } else {
+            array_splice($unlocked, $unlockedInsertAt, 0, [$item]);
+        }
+
+        $result = [];
+        $total = count($list) + 1;
+        $cursor = 0;
+        for ($pos = 0; $pos < $total; ++$pos) {
+            if (isset($lockedPositions[$pos])) {
+                $result[] = $lockedPositions[$pos];
+            } elseif (isset($unlocked[$cursor])) {
+                $result[] = $unlocked[$cursor];
+                ++$cursor;
+            }
+        }
+
+        return $result;
+    }
+
     #[LiveAction]
     public function updateField(
         #[LiveArg] string $blockId,
@@ -856,15 +1031,18 @@ final class PageEditorComponent
         #[LiveArg] string $type = 'text',
     ): void {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        $controlKey = 'field:' . $blockId . ':' . $field;
         if (strlen($value) > 102400) {
             $this->errorMessage = 'Field value exceeds the 100 KB safety limit.';
+            $this->bumpControlRev($controlKey);
 
             return;
         }
 
         $blocks = $this->readBlocks();
+        $needsControlBump = false;
 
-        if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $value, $type): bool {
+        if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $value, &$needsControlBump): bool {
             $blockType = (string) ($list[$idx]['type'] ?? '');
             $resolvedType = $this->resolveSchemaFieldType($blockType, $field);
             if ($resolvedType === null || $resolvedType === FieldType::REPEATER->value) {
@@ -872,11 +1050,20 @@ final class PageEditorComponent
             }
 
             $typedValue = $this->castFieldValue($value, $resolvedType, $blockType, $field);
+            if (
+                in_array($resolvedType, [FieldType::NUMBER->value, FieldType::SELECT->value, FieldType::COLOR_TOKEN->value], true)
+                && (string) $typedValue !== $value
+            ) {
+                $needsControlBump = true;
+            } elseif ($resolvedType === FieldType::ENTITY_PICKER->value && (string) $typedValue !== str_replace(', ', ',', trim($value))) {
+                $needsControlBump = true;
+            }
             $isRawHtmlBlock = $blockType === 'core.raw_html';
             $currentlyRaw = ($list[$idx]['data']['mode'] ?? 'sanitized') === 'raw';
             if ($isRawHtmlBlock && ($currentlyRaw || ($field === 'mode' && $typedValue === 'raw'))) {
                 if (!$this->allowRawHtml) {
                     $this->errorMessage = 'Trusted raw HTML mode is disabled in configuration.';
+                    $needsControlBump = true;
 
                     return false;
                 }
@@ -889,6 +1076,11 @@ final class PageEditorComponent
             return true;
         })) {
             $this->writeBlocks($blocks);
+            if ($needsControlBump || $this->lastWriteFailed) {
+                $this->bumpControlRev($controlKey);
+            }
+        } elseif ($needsControlBump) {
+            $this->bumpControlRev($controlKey);
         }
     }
 
@@ -900,21 +1092,17 @@ final class PageEditorComponent
 
         if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field): bool {
             $blockType = (string) ($list[$idx]['type'] ?? '');
-            if ($this->resolveSchemaFieldType($blockType, $field) !== FieldType::REPEATER->value) {
+            $current = $this->resolveEditableRepeaterItems($list[$idx], $blockType, $field);
+            if ($current === null) {
                 return false;
-            }
-            $newItem = $this->buildRepeaterItemDefaults($blockType, $field);
-            $list[$idx]['data'] ??= [];
-            $current = $list[$idx]['data'][$field] ?? [];
-            if (!is_array($current)) {
-                $current = [];
             }
             if (count($current) >= 50) {
                 $this->errorMessage = 'Maximum of 50 repeater items reached.';
 
                 return false;
             }
-            $current[] = $newItem;
+            $current[] = $this->buildRepeaterItemDefaults($blockType, $field);
+            $list[$idx]['data'] ??= [];
             $list[$idx]['data'][$field] = array_values($current);
 
             return true;
@@ -935,32 +1123,50 @@ final class PageEditorComponent
         #[LiveArg] string $type = 'text',
     ): void {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        $controlKey = sprintf('rep:%s:%s:%d:%s', $blockId, $field, $index, $subField);
         if (strlen($value) > 102400) {
             $this->errorMessage = 'Field value exceeds the 100 KB safety limit.';
+            $this->bumpControlRev($controlKey);
 
             return;
         }
 
         $blocks = $this->readBlocks();
+        $needsControlBump = false;
 
-        if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $index, $subField, $value, $type): bool {
-            if (!isset($list[$idx]['data'][$field]) || !is_array($list[$idx]['data'][$field]) || !isset($list[$idx]['data'][$field][$index])) {
+        if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $index, $subField, $value, &$needsControlBump): bool {
+            $blockType = (string) ($list[$idx]['type'] ?? '');
+            $items = $this->resolveEditableRepeaterItems($list[$idx], $blockType, $field);
+            if ($items === null || !isset($items[$index])) {
                 return false;
             }
-            $blockType = (string) ($list[$idx]['type'] ?? '');
             $resolvedType = $this->resolveRepeaterSubFieldType($blockType, $field, $subField);
             if ($resolvedType === null) {
                 return false;
             }
 
-            if (!is_array($list[$idx]['data'][$field][$index])) {
-                $list[$idx]['data'][$field][$index] = [];
+            $typedValue = $this->castFieldValue($value, $resolvedType, $blockType, $field, $subField);
+            if (
+                in_array($resolvedType, [FieldType::NUMBER->value, FieldType::SELECT->value, FieldType::COLOR_TOKEN->value], true)
+                && (string) $typedValue !== $value
+            ) {
+                $needsControlBump = true;
+            } elseif ($resolvedType === FieldType::ENTITY_PICKER->value && (string) $typedValue !== str_replace(', ', ',', trim($value))) {
+                $needsControlBump = true;
             }
-            $list[$idx]['data'][$field][$index][$subField] = $this->castFieldValue($value, $resolvedType, $blockType, $field, $subField);
+
+            $items[$index][$subField] = $typedValue;
+            $list[$idx]['data'] ??= [];
+            $list[$idx]['data'][$field] = $items;
 
             return true;
         })) {
             $this->writeBlocks($blocks);
+            if ($needsControlBump || $this->lastWriteFailed) {
+                $this->bumpControlRev($controlKey);
+            }
+        } elseif ($needsControlBump) {
+            $this->bumpControlRev($controlKey);
         }
     }
 
@@ -972,17 +1178,19 @@ final class PageEditorComponent
 
         if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $index): bool {
             $blockType = (string) ($list[$idx]['type'] ?? '');
-            if ($this->resolveSchemaFieldType($blockType, $field) !== FieldType::REPEATER->value) {
+            $items = $this->resolveEditableRepeaterItems($list[$idx], $blockType, $field);
+            if ($items === null || !isset($items[$index])) {
                 return false;
             }
-            if (!isset($list[$idx]['data'][$field]) || !is_array($list[$idx]['data'][$field]) || !isset($list[$idx]['data'][$field][$index])) {
-                return false;
-            }
-            array_splice($list[$idx]['data'][$field], $index, 1);
+            array_splice($items, $index, 1);
+            $list[$idx]['data'] ??= [];
+            $list[$idx]['data'][$field] = array_values($items);
 
             return true;
         })) {
-            $this->writeBlocks($blocks);
+            if ($this->writeBlocks($blocks)) {
+                $this->bumpStateRevision();
+            }
         }
     }
 
@@ -994,29 +1202,56 @@ final class PageEditorComponent
         #[LiveArg] int $direction,
     ): void {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
+        $step = $direction < 0 ? -1 : ($direction > 0 ? 1 : 0);
+        if ($step === 0) {
+            return;
+        }
         $blocks = $this->readBlocks();
 
-        if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $index, $direction): bool {
+        if ($this->applyToBlockList($blocks, $blockId, function (array &$list, int $idx) use ($field, $index, $step): bool {
             $blockType = (string) ($list[$idx]['type'] ?? '');
-            if ($this->resolveSchemaFieldType($blockType, $field) !== FieldType::REPEATER->value) {
+            $items = $this->resolveEditableRepeaterItems($list[$idx], $blockType, $field);
+            if ($items === null) {
                 return false;
             }
-            if (!isset($list[$idx]['data'][$field]) || !is_array($list[$idx]['data'][$field])) {
-                return false;
-            }
-            $items = array_values($list[$idx]['data'][$field]);
-            $target = $index + $direction;
+            $target = $index + $step;
             if ($index < 0 || $index >= count($items) || $target < 0 || $target >= count($items)) {
                 return false;
             }
             $moved = array_splice($items, $index, 1);
             array_splice($items, $target, 0, $moved);
-            $list[$idx]['data'][$field] = $items;
+            $list[$idx]['data'] ??= [];
+            $list[$idx]['data'][$field] = array_values($items);
 
             return true;
         })) {
-            $this->writeBlocks($blocks);
+            if ($this->writeBlocks($blocks)) {
+                $this->bumpStateRevision();
+            }
         }
+    }
+
+    /**
+     * Resolves a repeater field's editable item list with schema-default fallback and 0-based sequential keys.
+     *
+     * @param array<string, mixed> $rawBlock
+     *
+     * @return list<array<string, mixed>>|null
+     */
+    private function resolveEditableRepeaterItems(array $rawBlock, string $blockType, string $field): ?array
+    {
+        $def = $this->findSchemaFieldDefinition($blockType, $field);
+        if ($def === null || $def->type !== FieldType::REPEATER) {
+            return null;
+        }
+
+        $data = isset($rawBlock['data']) && is_array($rawBlock['data']) ? $rawBlock['data'] : [];
+        $source = array_key_exists($field, $data) ? $data[$field] : $def->default;
+        if (!is_array($source)) {
+            return [];
+        }
+
+        return array_values(array_filter($source, 'is_array'));
     }
 
     #[LiveAction]
@@ -1024,10 +1259,16 @@ final class PageEditorComponent
     {
         $this->denyUnless(PageBuilderPermissions::EDIT_DRAFT);
         $blocks = $this->readBlocks();
+        $controlKey = sprintf('meta:%s:%s:%s', $blockId, $section, $key);
+        $needsControlBump = false;
 
-        if ($this->applyToBlockList($blocks, $blockId, static function (array &$list, int $idx) use ($section, $key, $value): bool {
+        if ($this->applyToBlockList($blocks, $blockId, static function (array &$list, int $idx) use ($section, $key, $value, &$needsControlBump): bool {
             if ($section === 'note') {
-                $list[$idx]['note'] = mb_substr(trim($value), 0, 500);
+                $cleanNote = mb_substr(trim($value), 0, 500);
+                if ($cleanNote !== $value) {
+                    $needsControlBump = true;
+                }
+                $list[$idx]['note'] = $cleanNote;
 
                 return true;
             }
@@ -1037,9 +1278,15 @@ final class PageEditorComponent
                     return false;
                 }
                 $list[$idx]['visibility'] ??= [];
-                $list[$idx]['visibility'][$key] = in_array($key, ['desktop', 'mobile'], true)
-                    ? ($value === '1' || $value === 'true')
-                    : mb_substr(trim($value), 0, 120);
+                if (in_array($key, ['desktop', 'mobile'], true)) {
+                    $list[$idx]['visibility'][$key] = ($value === '1' || $value === 'true');
+                } else {
+                    $cleanVis = mb_substr(trim($value), 0, 120);
+                    if ($cleanVis !== $value) {
+                        $needsControlBump = true;
+                    }
+                    $list[$idx]['visibility'][$key] = $cleanVis;
+                }
 
                 return true;
             }
@@ -1050,6 +1297,9 @@ final class PageEditorComponent
                 }
                 $list[$idx]['schedule'] ??= [];
                 $trimmed = mb_substr(trim($value), 0, 40);
+                if (mb_substr($trimmed, 0, 10) !== $value) {
+                    $needsControlBump = true;
+                }
                 $list[$idx]['schedule'][$key] = $trimmed !== '' ? $trimmed : null;
 
                 return true;
@@ -1061,6 +1311,8 @@ final class PageEditorComponent
                 }
                 $safeVal = BlockInstance::sanitizeStyleValue($value);
                 if ($safeVal === null) {
+                    $needsControlBump = true;
+
                     return false;
                 }
                 $list[$idx]['style'] ??= [];
@@ -1068,7 +1320,12 @@ final class PageEditorComponent
                     $list[$idx]['style'] = [];
                 }
                 if (!array_key_exists($key, $list[$idx]['style']) && count($list[$idx]['style']) >= self::MAX_STYLE_KEYS) {
+                    $needsControlBump = true;
+
                     return false;
+                }
+                if ($safeVal !== $value) {
+                    $needsControlBump = true;
                 }
                 $list[$idx]['style'][$key] = $safeVal;
 
@@ -1078,6 +1335,11 @@ final class PageEditorComponent
             return false;
         })) {
             $this->writeBlocks($blocks);
+            if ($needsControlBump || $this->lastWriteFailed) {
+                $this->bumpControlRev($controlKey);
+            }
+        } elseif ($needsControlBump) {
+            $this->bumpControlRev($controlKey);
         }
     }
 
@@ -1124,15 +1386,15 @@ final class PageEditorComponent
                 break;
             }
             if (is_array($item) && is_string($item['type'] ?? null)) {
-                $upgraded = $this->upgradeBlockTree(BlockInstance::fromArray($item))->toArray();
-                $sanitized = $this->sanitizeImportedRawBlock($upgraded, $canUseRawHtml, 0, $seenIds, $totalBlocks);
+                $sanitized = $this->sanitizeImportedRawBlock($item, $canUseRawHtml, 0, $seenIds, $totalBlocks);
                 if ($sanitized !== null) {
                     $valid[] = $sanitized;
                 }
             }
         }
 
-        $this->writeBlocks($valid);
+        $prevUndoSnapshot = $this->buildUndoSnapshotJson();
+        $this->writeBlocks($valid, false, false);
         if ($this->lastWriteFailed) {
             return;
         }
@@ -1140,17 +1402,21 @@ final class PageEditorComponent
         if (is_array($rawMeta)) {
             $this->loadPageMeta($rawMeta);
         }
+        $nextUndoSnapshot = $this->buildUndoSnapshotJson();
+        if ($nextUndoSnapshot !== $prevUndoSnapshot) {
+            $this->pushUndoSnapshot($prevUndoSnapshot);
+        }
         if ($this->selectedBlockId !== null && $this->getSelectedBlockSchema() === null) {
             $this->selectedBlockId = null;
         }
         $this->refreshDirtyState();
-        ++$this->stateRevision;
+        $this->bumpStateRevision();
         $this->flashMessage = $this->t('page_builder.flash.json_imported', 'Imported %count% blocks from JSON.', ['%count%' => count($valid)]);
     }
 
     public function getExportJson(): string
     {
-        $this->denyUnlessViewable();
+        $this->denyUnless(PageBuilderPermissions::IMPORT_EXPORT);
 
         $payload = [
             'page' => $this->pageKey()->toString(),
@@ -1178,7 +1444,7 @@ final class PageEditorComponent
         if (!$this->writeBlocks($fixedRaw)) {
             return;
         }
-        ++$this->stateRevision;
+        $this->bumpStateRevision();
         $this->flashMessage = $this->t('page_builder.flash.autofix_applied', 'Applied automatic audit fix.');
     }
 
@@ -1229,6 +1495,7 @@ final class PageEditorComponent
             );
             $this->version = $doc->version;
             $this->scheduledAt = null;
+            $this->bumpControlRev('schedule');
             $this->savedBlocksHash = $this->computeStateHash();
             $this->hasUnsavedChanges = false;
             $this->flashMessage = $this->t('page_builder.flash.published', 'Page published as v%version%!', ['%version%' => $doc->version]);
@@ -1246,6 +1513,13 @@ final class PageEditorComponent
         $revision = $this->pageManager->findRevision($this->pageKey(), $revisionId);
         if ($revision === null) {
             $this->errorMessage = sprintf('Revision "%s" not found.', $revisionId);
+
+            return;
+        }
+
+        $rawRevisionBlocks = array_map(static fn (BlockInstance $b): array => $b->toArray(), $revision->blocks);
+        if ($this->countTotalBlocks($rawRevisionBlocks) > self::MAX_TOTAL_BLOCKS) {
+            $this->errorMessage = sprintf('Cannot restore revision: exceeds maximum of %d total blocks.', self::MAX_TOTAL_BLOCKS);
 
             return;
         }
@@ -1281,7 +1555,7 @@ final class PageEditorComponent
         }
 
         $this->writeBlocks($sanitizedRaw, false, true, false);
-        ++$this->stateRevision;
+        $this->bumpStateRevision();
         if ($this->selectedBlockId !== null && $this->getSelectedBlockSchema() === null) {
             $this->selectedBlockId = null;
         }
@@ -1311,17 +1585,11 @@ final class PageEditorComponent
 
     private function resolveSchemaFieldType(string $blockType, string $field): ?string
     {
-        if (preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/', $field) !== 1 || !$this->blockRegistry->has($blockType)) {
+        if (preg_match('/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/', $field) !== 1) {
             return null;
         }
 
-        foreach ($this->blockRegistry->get($blockType)->getSchema()->getFields() as $def) {
-            if ($def->name === $field) {
-                return $def->type->value;
-            }
-        }
-
-        return null;
+        return $this->findSchemaFieldDefinition($blockType, $field)?->type->value;
     }
 
     private function resolveRepeaterSubFieldType(string $blockType, string $field, string $subField): ?string
@@ -1411,6 +1679,13 @@ final class PageEditorComponent
         foreach ($choices as $choice) {
             if (is_scalar($choice) && (string) $choice === $value) {
                 return is_int($choice) && is_numeric($value) ? $choice : $value;
+            }
+        }
+
+        if ($def !== null && ($def->options['allowUnlisted'] ?? false) === true) {
+            $trimmed = trim($value);
+            if ($trimmed === '' || preg_match('/^[A-Za-z0-9_.:-]{1,64}$/', $trimmed) === 1) {
+                return $trimmed;
             }
         }
 
@@ -1783,9 +2058,13 @@ final class PageEditorComponent
      */
     private function readBlocks(): array
     {
-        if ($this->cachedRawBlocks !== null) {
+        if ($this->cachedRawBlocks !== null && $this->cachedBlocksSource === $this->blocksJson) {
             return $this->cachedRawBlocks;
         }
+
+        $this->cachedInstances = null;
+        $this->editorPreloadedByType = null;
+        $this->cachedBlocksSource = $this->blocksJson;
 
         $decoded = json_decode($this->blocksJson, true);
         if (!is_array($decoded)) {
@@ -1824,13 +2103,16 @@ final class PageEditorComponent
         }
 
         if ($pushUndo) {
-            $this->pushUndoSnapshot($this->blocksJson);
+            $this->pushUndoSnapshot($this->buildUndoSnapshotJson());
         }
 
         $this->editorPreloadedByType = null;
+        $this->editorPreloadedKey = null;
+        $this->editorPreloadedBlocksJson = null;
         $this->cachedRawBlocks = $normalizedBlocks;
         $this->cachedInstances = null;
         $this->blocksJson = $nextJson;
+        $this->cachedBlocksSource = $nextJson;
         if ($markDirty) {
             $this->refreshDirtyState();
         }
@@ -1844,9 +2126,67 @@ final class PageEditorComponent
             || $this->computeStateHash() !== $this->savedBlocksHash;
     }
 
+    public function getEditorUid(): string
+    {
+        return strtr(
+            $this->page . '-' . $this->locale . '-' . $this->theme . '-' . $this->channel,
+            [':' => '-', '/' => '-', ' ' => '-'],
+        );
+    }
+
+    public function controlId(string $prefix, string $key): string
+    {
+        $safeKey = (string) preg_replace('/[^A-Za-z0-9_-]+/', '-', $key);
+        $ctrlRev = is_int($this->controlRevs[$key] ?? null) ? $this->controlRevs[$key] : 0;
+
+        return sprintf('%s-%s-%s-r%d-c%d', $prefix, $this->getEditorUid(), $safeKey, $this->stateRevision, $ctrlRev);
+    }
+
+    private function bumpControlRev(string $key): void
+    {
+        $current = is_int($this->controlRevs[$key] ?? null) ? $this->controlRevs[$key] : 0;
+        unset($this->controlRevs[$key]);
+        $this->controlRevs[$key] = $current + 1;
+        if (count($this->controlRevs) > 64) {
+            $this->controlRevs = array_slice($this->controlRevs, -64, null, true);
+        }
+    }
+
+    private function bumpStateRevision(): void
+    {
+        ++$this->stateRevision;
+        $this->controlRevs = [];
+    }
+
+    public function getStateHash(): string
+    {
+        return $this->computeStateHash();
+    }
+
     private function computeStateHash(): string
     {
-        return substr(hash('sha256', $this->blocksJson . '|' . $this->metaJson), 0, 16);
+        $ctx = hash_init('sha256');
+        hash_update($ctx, $this->blocksJson);
+        hash_update($ctx, '|');
+        hash_update($ctx, $this->metaJson);
+
+        return substr(hash_final($ctx), 0, 16);
+    }
+
+    private function buildUndoSnapshotJson(): string
+    {
+        if ($this->metaJson === '{}' || $this->metaJson === '') {
+            return $this->blocksJson;
+        }
+
+        return json_encode(
+            [
+                '__pb_undo' => 1,
+                'blocks' => $this->blocksJson,
+                'meta' => $this->metaJson,
+            ],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
+        );
     }
 
     private function dateTimeParser(): LocalDateTimeParser

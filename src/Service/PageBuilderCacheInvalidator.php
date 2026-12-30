@@ -30,20 +30,44 @@ final class PageBuilderCacheInvalidator
     }
 
     /**
+     * Normalizes a valid cache tag (allowing `:` and `/` namespace separators mapped to `_` for PSR-6 safety),
+     * or returns null for malformed/unsafe tag strings.
+     */
+    public static function normalizeTag(mixed $rawTag): ?string
+    {
+        if (!is_string($rawTag)) {
+            return null;
+        }
+        $trimmed = trim($rawTag);
+        if ($trimmed === '' || preg_match('/^[A-Za-z0-9_.:\/-]+$/', $trimmed) !== 1) {
+            return null;
+        }
+
+        return substr(strtr($trimmed, [':' => '_', '/' => '_']), 0, 128);
+    }
+
+    /**
      * @param list<string> $tags
      */
     public function invalidateTags(array $tags): bool
     {
-        $clean = array_values(array_unique(array_filter(
-            array_map(static fn (mixed $tag): string => is_string($tag) ? trim($tag) : '', $tags),
-            static fn (string $tag): bool => $tag !== '' && preg_match('/^[A-Za-z0-9_.-]{1,128}$/', $tag) === 1,
-        )));
-
-        if ($clean === [] || !$this->cache instanceof TagAwareCacheInterface) {
+        if (!$this->cache instanceof TagAwareCacheInterface) {
             return false;
         }
 
-        return $this->cache->invalidateTags($clean);
+        $clean = [];
+        foreach ($tags as $rawTag) {
+            $normalized = self::normalizeTag($rawTag);
+            if ($normalized !== null) {
+                $clean[$normalized] = $normalized;
+            }
+        }
+
+        if ($clean === []) {
+            return false;
+        }
+
+        return $this->cache->invalidateTags(array_values($clean));
     }
 
     public function invalidateAllBlocks(): bool

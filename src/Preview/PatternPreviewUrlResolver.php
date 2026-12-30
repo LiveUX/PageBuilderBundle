@@ -30,7 +30,14 @@ final class PatternPreviewUrlResolver implements PreviewUrlResolverInterface
 
     public function resolvePageUrl(PageKey $key): ?string
     {
-        $pattern = $this->patterns[$key->code] ?? $this->patterns['*'] ?? null;
+        if ($key->isInternal()) {
+            return null;
+        }
+
+        $pattern = $this->patterns[$key->code]
+            ?? $this->patterns[str_replace('-', '_', $key->code)]
+            ?? $this->patterns['*']
+            ?? null;
         if (!is_string($pattern) || trim($pattern) === '') {
             return null;
         }

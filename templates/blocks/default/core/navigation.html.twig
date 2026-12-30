@@ -6,15 +6,16 @@
                 {% if item.type == 'divider' %}
                     <li class="pb-nav-divider{{ visClasses }}" role="separator" aria-hidden="true"></li>
                 {% else %}
-                    {% set is_active = (not is_editor) and (item.type != 'heading') and liveux_menu_is_active(item) %}
+                    {% set is_active = (not is_editor) and (item.type != 'heading') and pb_menu_is_active(item) %}
                     <li class="pb-nav-item{% if is_active %} is-active{% endif %}{% if item.children is not empty %} has-children{% endif %}{% if item.cssClass %} {{ item.cssClass }}{% endif %}{{ visClasses }}">
                         {% if item.type == 'heading' %}
                             <span class="pb-nav-group-heading">
-                                {% if item.icon %}{{ liveux_menu_icon(item.icon) }}{% endif %}
+                                {% if item.icon %}{{ pb_menu_icon(item.icon) }}{% endif %}
                                 <span class="pb-nav-label">{{ item.label }}</span>
                             </span>
                         {% else %}
-                            {% set rawRel = item.attributes.rel|default('') %}
+                            {% set rawRel = (item.attributes.rel is defined and item.attributes.rel is not iterable) ? (item.attributes.rel ~ '') : '' %}
+                            {% set rawTitle = (item.attributes.title is defined and item.attributes.title is not iterable) ? (item.attributes.title ~ '') : '' %}
                             {% set relTokens = rawRel is not empty ? rawRel|split(' ') : [] %}
                             {% if (not is_editor) and item.target == '_blank' %}
                                 {% if 'noopener' not in relTokens %}{% set relTokens = relTokens|merge(['noopener']) %}{% endif %}
@@ -24,13 +25,13 @@
                             <a
                                 href="{{ is_editor ? '#' : (item.url ?: '#') }}"
                                 class="pb-nav-link"
-                                {% if not is_editor and item.target == '_blank' %}target="_blank"{% endif %}
+                                {% if not is_editor and item.target in ['_blank', '_parent', '_top'] %}target="{{ item.target }}"{% endif %}
                                 {% if mergedRel is not empty %}rel="{{ mergedRel }}"{% endif %}
-                                {% if item.attributes.title|default('') is not empty %}title="{{ item.attributes.title }}"{% endif %}
+                                {% if rawTitle is not empty %}title="{{ rawTitle }}"{% endif %}
                                 {% if is_active %}aria-current="page"{% endif %}
                                 {% if is_editor %}data-pb-editor-inert="1"{% endif %}
                             >
-                                {% if item.icon %}{{ liveux_menu_icon(item.icon) }}{% endif %}
+                                {% if item.icon %}{{ pb_menu_icon(item.icon) }}{% endif %}
                                 <span class="pb-nav-label">{{ item.label }}</span>
                                 {% if show_badges and item.badge %}
                                     {% set badgeVariant = item.badgeVariant|default('new') %}

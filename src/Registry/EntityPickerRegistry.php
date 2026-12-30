@@ -83,7 +83,7 @@ final class EntityPickerRegistry
     {
         if (is_string($raw)) {
             $raw = explode(',', $raw);
-        } elseif (is_int($raw)) {
+        } elseif (is_int($raw) || (is_float($raw) && is_finite($raw))) {
             $raw = [(string) $raw];
         }
         if (!is_array($raw)) {

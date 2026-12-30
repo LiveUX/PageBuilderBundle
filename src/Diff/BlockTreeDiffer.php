@@ -67,11 +67,13 @@ final class BlockTreeDiffer
 
         $meta = [
             'type' => [$a->type, $b->type],
+            'schemaVersion' => [$a->schemaVersion, $b->schemaVersion],
             'active' => [$a->active, $b->active],
             'visibility' => [$a->visibility, $b->visibility],
             'schedule' => [$a->schedule, $b->schedule],
             'style' => [$a->style, $b->style],
             'locked' => [$a->locked, $b->locked],
+            'globalRef' => [$a->globalRef, $b->globalRef],
             'note' => [$a->note, $b->note],
         ];
         foreach ($meta as $name => [$x, $y]) {
@@ -97,7 +99,7 @@ final class BlockTreeDiffer
             return $value;
         }
         if (!array_is_list($value)) {
-            ksort($value);
+            ksort($value, SORT_STRING);
         }
 
         return array_map(fn (mixed $v): mixed => $this->canonical($v), $value);
@@ -116,7 +118,7 @@ final class BlockTreeDiffer
             $out[$block->id] = ['block' => $block, 'path' => $path];
             if ($depth < 6) {
                 foreach ($block->slots as $slotName => $children) {
-                    $out += $this->flatten($children, $path . '/' . $slotName . ':', $depth + 1);
+                    $out += $this->flatten($children, $block->id . '/' . $slotName . ':', $depth + 1);
                 }
             }
         }

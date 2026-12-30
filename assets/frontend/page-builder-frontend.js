@@ -60,7 +60,12 @@
             return;
         }
         const tabs = Array.from(container.querySelectorAll('[data-pb-tab-btn][role="tab"]'))
-            .filter((btn) => btn.closest('[data-pb-tabs]') === container);
+            .filter((btn) => (
+                btn.closest('[data-pb-tabs]') === container
+                && !btn.hidden
+                && !btn.matches(':disabled')
+                && btn.getAttribute('aria-disabled') !== 'true'
+            ));
         const idx = tabs.indexOf(tabBtn);
         if (idx === -1 || tabs.length < 2) {
             return;
@@ -93,7 +98,7 @@
                 const blockId = banner.dataset.pbBlockId;
                 if (blockId && banner.closest('.pb-editor-root') === null) {
                     try {
-                        window.sessionStorage.setItem(`pb_ann_dismissed_${blockId}`, '1');
+                        window.sessionStorage.setItem(announcementStorageKey(banner, blockId), '1');
                     } catch (_) {
                         // Storage may be unavailable in private contexts
                     }
@@ -114,7 +119,12 @@
 
         const tabBtn = event.target.closest('[data-pb-tab-btn]');
         if (tabBtn) {
-            activateTab(tabBtn, false);
+            if (tabBtn instanceof HTMLAnchorElement) {
+                event.preventDefault();
+            }
+            if (!tabBtn.hidden && !tabBtn.matches(':disabled') && tabBtn.getAttribute('aria-disabled') !== 'true') {
+                activateTab(tabBtn, false);
+            }
             return;
         }
 
@@ -138,7 +148,7 @@
 
     const findPageConfig = (node) => {
         let cursor = node;
-        while (cursor && cursor !== document.body) {
+        while (cursor && cursor !== document.documentElement) {
             let prev = cursor.previousElementSibling;
             while (prev) {
                 if (prev.hasAttribute('data-pb-page-config')) {
@@ -148,7 +158,7 @@
             }
             cursor = cursor.parentElement;
         }
-        return document.querySelector('[data-pb-page-config]');
+        return null;
     };
 
     const trackBlockClick = (target) => {
@@ -178,12 +188,24 @@
         if (!endpoint) {
             return;
         }
+        let safeEndpoint = '';
+        try {
+            const parsedEndpoint = new URL(endpoint, window.location.origin);
+            if (parsedEndpoint.origin === window.location.origin) {
+                safeEndpoint = parsedEndpoint.pathname + parsedEndpoint.search;
+            }
+        } catch (_) {
+            safeEndpoint = '';
+        }
+        if (!safeEndpoint) {
+            return;
+        }
         const body = JSON.stringify(detail);
         try {
             if (navigator.sendBeacon) {
-                navigator.sendBeacon(endpoint, new Blob([body], { type: 'application/json' }));
+                navigator.sendBeacon(safeEndpoint, new Blob([body], { type: 'application/json' }));
             } else {
-                fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
+                fetch(safeEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
             }
         } catch (_) {
             // Never block navigation if beacon fails
@@ -231,22 +253,40 @@
             statusEl.classList.remove('pb-form-ok', 'pb-form-err');
         }
 
-        let submitUrl = action;
-        if (window.location.search) {
-            try {
-                const targetUrl = new URL(action, window.location.origin);
-                if (targetUrl.origin === window.location.origin) {
+        let submitUrl = '';
+        try {
+            const targetUrl = new URL(action, window.location.origin);
+            if (targetUrl.origin === window.location.origin) {
+                if (window.location.search) {
                     const pageParams = new URLSearchParams(window.location.search);
+                    let forwarded = 0;
                     pageParams.forEach((val, key) => {
+                        if (forwarded >= 16 || key.startsWith('_pb_') || key.length > 48 || val.length > 200) {
+                            return;
+                        }
                         if (!targetUrl.searchParams.has(key)) {
                             targetUrl.searchParams.set(key, val);
+                            forwarded += 1;
                         }
                     });
-                    submitUrl = targetUrl.pathname + targetUrl.search;
                 }
-            } catch (_) {
-                submitUrl = action;
+                submitUrl = targetUrl.pathname + targetUrl.search;
             }
+        } catch (_) {
+            submitUrl = '';
+        }
+        if (!submitUrl) {
+            formRemoveAttr(form, 'data-pb-submitting');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+            }
+            if (statusEl) {
+                statusEl.textContent = fallbackErr;
+                statusEl.classList.remove('pb-form-ok');
+                statusEl.classList.add('pb-form-err');
+                statusEl.hidden = false;
+            }
+            return;
         }
 
         const abortController = typeof AbortController === 'function' ? new AbortController() : null;
@@ -315,9 +355,9 @@
         iframe.src = src;
         iframe.title = facade.dataset.pbVideoTitle || 'Video';
         iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups');
         iframe.allowFullscreen = true;
         iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-        iframe.tabIndex = -1;
         iframe.dataset.pbVideoIframe = '1';
         iframe.__pbFacade = facade;
         facade.replaceWith(iframe);
@@ -395,6 +435,12 @@
         }
     };
 
+    const announcementStorageKey = (banner, blockId) => {
+        const pageScope = findPageConfig(banner)?.dataset.pbPage || window.location.pathname || 'default';
+
+        return `pb_ann_dismissed_${pageScope}_${blockId}`;
+    };
+
     const initAnnouncements = () => {
         document.querySelectorAll('.pb-core-announcement[data-pb-block-id]').forEach((banner) => {
             if (banner.closest('.pb-editor-root') !== null) {
@@ -405,7 +451,7 @@
                 return;
             }
             try {
-                if (window.sessionStorage.getItem(`pb_ann_dismissed_${blockId}`) === '1') {
+                if (window.sessionStorage.getItem(announcementStorageKey(banner, blockId)) === '1') {
                     banner.remove();
                 }
             } catch (_) {
@@ -414,8 +460,34 @@
         });
     };
 
+    const initHeroes = () => {
+        document.querySelectorAll('.pb-core-hero').forEach((hero) => {
+            const slides = hero.querySelectorAll('.pb-core-hero-slide');
+            if (slides.length === 0) {
+                delete hero.dataset.pbHeroIndex;
+                return;
+            }
+            const rawIdx = Number.parseInt(hero.dataset.pbHeroIndex || '0', 10);
+            const activeIdx = Number.isFinite(rawIdx)
+                ? Math.min(slides.length - 1, Math.max(0, rawIdx))
+                : 0;
+            hero.dataset.pbHeroIndex = String(activeIdx);
+            slides.forEach((slide, idx) => {
+                slide.classList.toggle('pb-slide-active', idx === activeIdx);
+            });
+            const counter = hero.querySelector('[data-pb-hero-counter]');
+            if (counter) {
+                counter.textContent = `${activeIdx + 1} / ${slides.length}`;
+            }
+        });
+    };
+
     const initCountdowns = () => {
         if (!document.querySelector('[data-pb-countdown-end]')) {
+            if (window.__liveuxPbCountdownTimer) {
+                window.clearInterval(window.__liveuxPbCountdownTimer);
+                window.__liveuxPbCountdownTimer = null;
+            }
             return;
         }
         tickCountdowns();
@@ -485,6 +557,7 @@
 
     const initAll = () => {
         initAnnouncements();
+        initHeroes();
         initAutoplay();
         initCountdowns();
     };
@@ -509,27 +582,37 @@
             tickCountdowns();
         }
     });
-    document.addEventListener('turbo:before-cache', () => {
+    const cleanupTimers = () => {
         document.querySelectorAll('.pb-core-hero').forEach((hero) => {
             if (typeof hero.__pbCleanup === 'function') {
                 hero.__pbCleanup();
-            }
-        });
-        document.querySelectorAll('iframe[data-pb-video-iframe="1"]').forEach((iframe) => {
-            if (iframe.__pbFacade instanceof Element) {
-                iframe.replaceWith(iframe.__pbFacade);
-            }
-        });
-        document.querySelectorAll('form[data-pb-form="1"][data-pb-submitting="1"]').forEach((form) => {
-            formRemoveAttr(form, 'data-pb-submitting');
-            const submitBtn = formQuery(form, 'button[type="submit"]');
-            if (submitBtn) {
-                submitBtn.disabled = false;
             }
         });
         if (window.__liveuxPbCountdownTimer) {
             window.clearInterval(window.__liveuxPbCountdownTimer);
             window.__liveuxPbCountdownTimer = null;
         }
+    };
+    document.addEventListener('turbo:before-render', cleanupTimers);
+    document.addEventListener('turbo:before-cache', () => {
+        cleanupTimers();
+        document.querySelectorAll('iframe[data-pb-video-iframe="1"]').forEach((iframe) => {
+            if (iframe.__pbFacade instanceof Element) {
+                iframe.replaceWith(iframe.__pbFacade);
+            }
+        });
+        document.querySelectorAll('form[data-pb-form="1"]').forEach((form) => {
+            formRemoveAttr(form, 'data-pb-submitting');
+            const submitBtn = formQuery(form, 'button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+            }
+            const statusEl = formQuery(form, '[data-pb-form-status]');
+            if (statusEl) {
+                statusEl.hidden = true;
+                statusEl.textContent = '';
+                statusEl.classList.remove('pb-form-ok', 'pb-form-err');
+            }
+        });
     });
 })();

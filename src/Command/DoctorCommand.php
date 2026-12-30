@@ -60,10 +60,6 @@ final class DoctorCommand extends Command
             ['LiveUX MenuBuilder Bridge' => interface_exists('LiveUX\\MenuBuilderBundle\\Contract\\MenuSourceInterface') ? 'Detected (Active)' : 'Not installed (Optional)'],
         );
 
-        if ($this->storage instanceof DoctrineDbalStorage) {
-            $this->storage->ensureSchema();
-        }
-
         $schemaErrors = $this->validateBlockSchemas();
         if ($schemaErrors !== []) {
             $io->error(sprintf('%d block schema(s) failed to build:', count($schemaErrors)));
@@ -72,7 +68,17 @@ final class DoctorCommand extends Command
             return Command::FAILURE;
         }
 
-        $pages = array_values(array_filter($this->storage->listPages(), static fn (PageKey $k): bool => !$k->isInternal()));
+        try {
+            if ($this->storage instanceof DoctrineDbalStorage) {
+                $this->storage->ensureSchema();
+            }
+            $pages = array_values(array_filter($this->storage->listPages(), static fn (PageKey $k): bool => !$k->isInternal()));
+        } catch (\Throwable $e) {
+            $io->error(sprintf('Storage health check failed: %s', $e->getMessage()));
+
+            return Command::FAILURE;
+        }
+
         $io->success(sprintf('Health check passed. All block schemas valid; %d stored page(s) discovered.', count($pages)));
 
         return Command::SUCCESS;

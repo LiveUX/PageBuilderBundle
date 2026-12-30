@@ -6,6 +6,7 @@ namespace LiveUX\PageBuilderBundle\Twig\Components;
 
 use LiveUX\PageBuilderBundle\Contract\BulkHierarchyProviderInterface;
 use LiveUX\PageBuilderBundle\Contract\ImageUrlResolverInterface;
+use LiveUX\PageBuilderBundle\Contract\MediaPickerInterface;
 use LiveUX\PageBuilderBundle\Event\HierarchyChangedEvent;
 use LiveUX\PageBuilderBundle\Model\HierarchyBreadcrumb;
 use LiveUX\PageBuilderBundle\Model\HierarchyNode;
@@ -41,6 +42,9 @@ final class HierarchySorterComponent
     #[LiveProp(writable: true)]
     public bool $onlyVisible = false;
 
+    #[LiveProp]
+    public int $stateRevision = 0;
+
     public ?string $flashMessage = null;
 
     public function __construct(
@@ -48,7 +52,18 @@ final class HierarchySorterComponent
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ?AuthorizationCheckerInterface $authChecker = null,
         private readonly ?ImageUrlResolverInterface $imageUrlResolver = null,
+        private readonly ?MediaPickerInterface $mediaPicker = null,
     ) {
+    }
+
+    public function getMediaPickerProfile(): string
+    {
+        if ($this->mediaPicker === null || !$this->mediaPicker->isAvailable()) {
+            return '';
+        }
+        $cfg = $this->mediaPicker->getPickerConfig();
+
+        return is_string($cfg['profile'] ?? null) ? $cfg['profile'] : '';
     }
 
     #[PreReRender]
@@ -152,8 +167,75 @@ final class HierarchySorterComponent
             return;
         }
 
-        $this->registry->get($this->provider)->reorder($this->parentId, $cleanIds);
+        $provider = $this->registry->get($this->provider);
+        $currentNodes = $provider->getNodes($this->parentId);
+        if ($currentNodes !== []) {
+            $allowed = [];
+            foreach ($currentNodes as $node) {
+                $nid = $this->normalizeId($node->id);
+                if ($nid !== null) {
+                    $allowed[$nid] = $nid;
+                }
+            }
+            $scoped = [];
+            foreach ($cleanIds as $id) {
+                if (isset($allowed[$id]) && !isset($scoped[$id])) {
+                    $scoped[$id] = $id;
+                }
+            }
+            if ($scoped === []) {
+                return;
+            }
+            foreach ($allowed as $id) {
+                if (!isset($scoped[$id])) {
+                    $scoped[$id] = $id;
+                }
+            }
+            $cleanIds = array_values($scoped);
+        }
+
+        $provider->reorder($this->parentId, $cleanIds);
+        ++$this->stateRevision;
         $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'reorder', $this->parentId, $cleanIds));
+        $this->flashMessage = 'Order saved.';
+    }
+
+    #[LiveAction]
+    public function moveStep(#[LiveArg] string $nodeId, #[LiveArg] int $step): void
+    {
+        $this->denyUnlessEditable();
+        if (!$this->registry->has($this->provider) || trim($this->search) !== '' || $this->onlyVisible) {
+            return;
+        }
+
+        $cleanId = $this->normalizeId($nodeId);
+        $delta = $step < 0 ? -1 : ($step > 0 ? 1 : 0);
+        if ($cleanId === null || $delta === 0) {
+            return;
+        }
+
+        $this->parentId = $this->normalizeId($this->parentId);
+        $provider = $this->registry->get($this->provider);
+        $ids = [];
+        foreach ($provider->getNodes($this->parentId) as $node) {
+            $nid = $this->normalizeId($node->id);
+            if ($nid !== null) {
+                $ids[] = $nid;
+            }
+        }
+        $idx = array_search($cleanId, $ids, true);
+        if ($idx === false) {
+            return;
+        }
+        $targetIdx = $idx + $delta;
+        if ($targetIdx < 0 || $targetIdx >= count($ids)) {
+            return;
+        }
+        [$ids[$idx], $ids[$targetIdx]] = [$ids[$targetIdx], $ids[$idx]];
+
+        $provider->reorder($this->parentId, $ids);
+        ++$this->stateRevision;
+        $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'reorder', $this->parentId, $ids));
         $this->flashMessage = 'Order saved.';
     }
 
@@ -172,6 +254,7 @@ final class HierarchySorterComponent
 
         $this->parentId = $this->normalizeId($this->parentId);
         $this->registry->get($this->provider)->toggleVisibility($cleanId, $visible);
+        ++$this->stateRevision;
         $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'visibility', $this->parentId, [$cleanId]));
         $this->flashMessage = $visible ? 'Item is now visible.' : 'Item is now hidden.';
     }
@@ -202,6 +285,7 @@ final class HierarchySorterComponent
             }
         }
 
+        ++$this->stateRevision;
         $this->eventDispatcher->dispatch(new HierarchyChangedEvent($this->provider, 'bulk_visibility', $this->parentId, $affected));
         $this->flashMessage = sprintf('Updated %d item(s).', count($affected));
     }
@@ -306,7 +390,7 @@ final class HierarchySorterComponent
         }
 
         $trimmed = trim($imagePath);
-        if ($trimmed === '' || strlen($trimmed) > 2048 || preg_match('/[\x00-\x1F\x7F]/', $trimmed) === 1) {
+        if ($trimmed === '' || strlen($trimmed) > 2048 || preg_match('/[\x00-\x1F\x7F<>"\'`]/', $trimmed) === 1) {
             return null;
         }
 
@@ -322,7 +406,14 @@ final class HierarchySorterComponent
         $scheme = $parts['scheme'] ?? null;
         if (is_string($scheme) && $scheme !== '') {
             $host = $parts['host'] ?? null;
-            if (preg_match('/\s/', $trimmed) === 1 || !in_array(strtolower($scheme), ['http', 'https'], true) || !is_string($host) || $host === '') {
+            if (
+                preg_match('/\s/', $trimmed) === 1
+                || isset($parts['user'])
+                || isset($parts['pass'])
+                || !in_array(strtolower($scheme), ['http', 'https'], true)
+                || !is_string($host)
+                || !\LiveUX\PageBuilderBundle\Security\LinkValidator::isValidHttpHost($host)
+            ) {
                 return null;
             }
         } elseif (str_contains($trimmed, ':')) {

@@ -35,7 +35,7 @@
                     ＋ {{ pb_trans('page_builder.nav.quick_create_title', 'Create New Menu') }}
                 </summary>
                 <div class="pb-nav-create-body">
-                    {% set navInputId = 'pb-new-menu-name-' ~ (editorUid|default('') is not empty ? editorUid ~ '-' : '') ~ block.id %}
+                    {% set navInputId = this.controlId('pb-new-menu-name', 'new-menu:' ~ block.id) %}
                     <input
                         id="{{ navInputId }}"
                         type="text"

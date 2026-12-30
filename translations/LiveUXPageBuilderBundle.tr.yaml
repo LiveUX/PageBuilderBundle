@@ -57,6 +57,7 @@ page_builder:
     target_code: 'Hedef Sayfa Kodu'
     target_locale: 'Hedef Dil'
     target_theme: 'Hedef Tema'
+    target_channel: 'Hedef Kanal'
     copy_page_btn: 'Sayfa Kopyası Oluştur'
     saved_sections: 'Kayıtlı Bölümler'
     save_as_section: 'Yeniden Kullanılabilir Bölüm Olarak Kaydet'

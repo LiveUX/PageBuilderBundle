@@ -57,6 +57,7 @@ page_builder:
     target_code: 目标页面代码
     target_locale: 目标语言
     target_theme: 目标主题
+    target_channel: 目标渠道
     copy_page_btn: 创建页面副本
     saved_sections: 已保存区块
     save_as_section: 保存为可复用区块

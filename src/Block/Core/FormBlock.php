@@ -8,6 +8,7 @@ use LiveUX\PageBuilderBundle\Attribute\AsPageBlock;
 use LiveUX\PageBuilderBundle\Block\AbstractPageBlock;
 use LiveUX\PageBuilderBundle\Model\BlockContext;
 use LiveUX\PageBuilderBundle\Preview\PreviewContext;
+use LiveUX\PageBuilderBundle\Renderer\AudienceVisibilityRule;
 use LiveUX\PageBuilderBundle\Schema\BlockSchema;
 use LiveUX\PageBuilderBundle\Schema\FieldDefinition;
 use LiveUX\PageBuilderBundle\Schema\FieldType;
@@ -247,6 +248,9 @@ final class FormBlock extends AbstractPageBlock
         if ($context->isEditor || $this->csrfTokenManager === null) {
             return '';
         }
+
+        $this->requestStack?->getCurrentRequest()?->attributes->set(AudienceVisibilityRule::PRIVATE_RESPONSE_ATTR, true);
+        $this->requestStack?->getMainRequest()?->attributes->set(AudienceVisibilityRule::PRIVATE_RESPONSE_ATTR, true);
 
         return $this->csrfTokenManager->getToken(self::CSRF_PREFIX . $context->block->id)->getValue();
     }

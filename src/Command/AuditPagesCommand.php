@@ -10,6 +10,7 @@ use LiveUX\PageBuilderBundle\Model\PageKey;
 use LiveUX\PageBuilderBundle\Storage\DoctrineDbalStorage;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -46,9 +47,14 @@ final class AuditPagesCommand extends Command
                     continue;
                 }
                 $report = $this->auditor->audit($pageKey, $doc->draftBlocks);
-                $io->section(sprintf('%s — Score: %d/100 (%d issues)', $pageKey->toString(), $report->score, count($report->issues)));
+                $io->section(sprintf('%s — Score: %d/100 (%d issues)', OutputFormatter::escape($pageKey->toString()), $report->score, count($report->issues)));
                 foreach ($report->issues as $issue) {
-                    $io->writeln(sprintf('  [%s] %s (%s)', strtoupper($issue->severity), $issue->message, $issue->code));
+                    $io->writeln(sprintf(
+                        '  [%s] %s (%s)',
+                        OutputFormatter::escape(strtoupper($issue->severity)),
+                        OutputFormatter::escape($issue->message),
+                        OutputFormatter::escape($issue->code),
+                    ));
                 }
                 if ($report->hasErrors()) {
                     $hasErrors = true;

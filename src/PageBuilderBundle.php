@@ -28,6 +28,8 @@ use LiveUX\PageBuilderBundle\DependencyInjection\Compiler\HierarchyProviderPass;
 use LiveUX\PageBuilderBundle\DependencyInjection\Compiler\LiveUXProfilerHubPass;
 use LiveUX\PageBuilderBundle\DependencyInjection\Compiler\PageBlockPass;
 use LiveUX\PageBuilderBundle\DependencyInjection\Configuration;
+use LiveUX\PageBuilderBundle\Event\PageDeletedEvent;
+use LiveUX\PageBuilderBundle\Event\PagePublishedEvent;
 use LiveUX\PageBuilderBundle\Renderer\PageRenderer;
 use LiveUX\PageBuilderBundle\Service\PageBuilderCacheInvalidator;
 use LiveUX\PageBuilderBundle\Storage\DoctrineDbalStorage;
@@ -45,7 +47,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
 final class PageBuilderBundle extends AbstractBundle
 {
-    public const string VERSION = '0.1.3';
+    public const string VERSION = '0.1.4';
 
     protected string $extensionAlias = Configuration::ALIAS;
 
@@ -91,20 +93,20 @@ final class PageBuilderBundle extends AbstractBundle
 
         $container->import('../config/services.php');
 
-        $cachePool = is_string($config['cache_pool'] ?? null) && trim($config['cache_pool']) !== ''
-            ? trim($config['cache_pool'])
-            : 'cache.app';
+        $rawCachePool = array_key_exists('cache_pool', $config) ? $config['cache_pool'] : 'cache.app';
+        $cachePool = is_string($rawCachePool) ? trim($rawCachePool) : '';
+        $cacheArg = $cachePool !== '' ? service($cachePool)->nullOnInvalid() : null;
         $container->services()
             ->get(PageRenderer::class)
-            ->arg('$cache', service($cachePool)->nullOnInvalid());
+            ->arg('$cache', $cacheArg);
         if (class_exists(\Symfony\Component\Console\Command\Command::class)) {
             $container->services()
                 ->get(DoctorCommand::class)
-                ->arg('$cache', service($cachePool)->nullOnInvalid());
+                ->arg('$cache', $cacheArg);
         }
         $container->services()
             ->get(PageBuilderCacheInvalidator::class)
-            ->arg('$cache', service($cachePool)->nullOnInvalid());
+            ->arg('$cache', $cacheArg);
 
         $formLimiterId = is_string($config['rate_limiters']['form'] ?? null) ? trim($config['rate_limiters']['form']) : '';
         $trackLimiterId = is_string($config['rate_limiters']['track'] ?? null) ? trim($config['rate_limiters']['track']) : '';
@@ -251,7 +253,10 @@ final class PageBuilderBundle extends AbstractBundle
             ->autowire()
             ->arg('$menuBlock', service(MenuBlock::class)->nullOnInvalid())
             ->arg('$missingMenuAuditRule', service(MissingMenuAuditRule::class)->nullOnInvalid())
-            ->tag('kernel.event_listener', ['event' => MenuSavedEvent::class]);
+            ->arg('$menuManager', service(MenuManager::class)->nullOnInvalid())
+            ->tag('kernel.event_listener', ['event' => MenuSavedEvent::class])
+            ->tag('kernel.event_listener', ['event' => PagePublishedEvent::class, 'method' => 'onPageChanged'])
+            ->tag('kernel.event_listener', ['event' => PageDeletedEvent::class, 'method' => 'onPageChanged']);
 
         $services->set(MenuBuilderStudioBridge::class)
             ->autowire()

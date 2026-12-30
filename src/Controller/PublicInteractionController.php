@@ -58,6 +58,9 @@ final class PublicInteractionController
 
     public function submitForm(Request $request): Response
     {
+        if (!$this->isSameOriginRequest($request)) {
+            return $this->formResponse($request, false, 'Cross-origin form submissions are not allowed.', [], 403);
+        }
         if (!$this->consumeRateLimit($this->formLimiter, $request)) {
             return $this->formResponse($request, false, 'Too many requests. Please try again shortly.', [], 429);
         }
@@ -78,16 +81,18 @@ final class PublicInteractionController
             return $this->formResponse($request, false, 'Form block not found.', [], 404);
         }
 
-        $rawFields = is_array($block->data['fields'] ?? null) ? $block->data['fields'] : FormBlock::DEFAULT_FIELDS;
-        $normalizedFields = FormBlock::normalizeFields($rawFields);
+        $formSchema = ($this->blockRegistry !== null && $this->blockRegistry->has('core.form'))
+            ? $this->blockRegistry->get('core.form')->getSchema()
+            : (new FormBlock())->getSchema();
+        $formData = $formSchema->sanitizeData($block->data);
+
+        $normalizedFields = FormBlock::normalizeFields($formData['fields'] ?? FormBlock::DEFAULT_FIELDS);
         if ($normalizedFields === []) {
             return $this->formResponse($request, false, 'Form block not found.', [], 404);
         }
 
-        $rawSuccess = $block->data['successMessage'] ?? null;
-        $successStr = (is_string($rawSuccess) || is_int($rawSuccess) || (is_float($rawSuccess) && is_finite($rawSuccess)))
-            ? trim((string) $rawSuccess)
-            : '';
+        $rawSuccess = $formData['successMessage'] ?? null;
+        $successStr = is_string($rawSuccess) ? trim($rawSuccess) : '';
         $successMsg = $successStr !== '' ? $successStr : 'Thank you! Your message has been received.';
         $hpRaw = $post['_pb_hp'] ?? '';
         if (!is_scalar($hpRaw) || trim((string) $hpRaw) !== '') {
@@ -107,10 +112,8 @@ final class PublicInteractionController
             return $this->formResponse($request, false, 'Please fix the highlighted fields.', $errors, 422);
         }
 
-        $rawFormName = $block->data['formName'] ?? null;
-        $formNameStr = (is_string($rawFormName) || is_int($rawFormName) || (is_float($rawFormName) && is_finite($rawFormName)))
-            ? (string) $rawFormName
-            : 'contact';
+        $rawFormName = $formData['formName'] ?? null;
+        $formNameStr = is_string($rawFormName) ? $rawFormName : 'contact';
         $formName = FormBlock::sanitizeName($formNameStr, 'contact');
         $event = new PageFormSubmittedEvent($pageKey, $block->id, $formName, $values);
         $this->eventDispatcher->dispatch($event);
@@ -132,7 +135,7 @@ final class PublicInteractionController
 
     public function trackInteraction(Request $request): Response
     {
-        if (!$this->trackingEnabled || !$this->consumeRateLimit($this->trackLimiter, $request)) {
+        if (!$this->trackingEnabled || !$this->isSameOriginRequest($request) || !$this->consumeRateLimit($this->trackLimiter, $request)) {
             return $this->noContentResponse();
         }
 
@@ -196,7 +199,10 @@ final class PublicInteractionController
             }
             $raw = $post[$name] ?? '';
             $rawStr = is_scalar($raw) ? str_replace("\0", '', (string) $raw) : '';
-            if ($field['type'] !== 'textarea') {
+            if ($field['type'] === 'textarea') {
+                $rawStr = str_replace(["\r\n", "\r"], "\n", $rawStr);
+                $rawStr = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/', '', $rawStr);
+            } else {
                 $rawStr = (string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $rawStr);
             }
             $val = mb_substr(trim($rawStr), 0, self::MAX_FIELD_CHARS);
@@ -209,12 +215,55 @@ final class PublicInteractionController
             if ($val !== '' && $field['type'] === 'email' && filter_var($val, FILTER_VALIDATE_EMAIL) === false) {
                 $errors[$name] = sprintf('Please enter a valid email address for %s.', $field['label']);
             }
-            if ($val !== '' && $field['type'] === 'select' && $field['options'] !== [] && !in_array($val, $field['options'], true)) {
+            if ($val !== '' && $field['type'] === 'tel' && preg_match('/^[+]?[0-9][0-9().\s-]{1,30}$/', $val) !== 1) {
+                $errors[$name] = sprintf('Please enter a valid phone number for %s.', $field['label']);
+            }
+            if ($val !== '' && $field['type'] === 'select' && !in_array($val, $field['options'], true)) {
                 $errors[$name] = sprintf('Invalid choice selected for %s.', $field['label']);
             }
         }
 
         return [$values, $errors];
+    }
+
+    private function isSameOriginRequest(Request $request): bool
+    {
+        $secFetchSite = strtolower(trim((string) $request->headers->get('Sec-Fetch-Site', '')));
+        if ($secFetchSite !== '' && !in_array($secFetchSite, ['same-origin', 'none'], true)) {
+            return false;
+        }
+
+        $expectedAuthority = strtolower($request->getSchemeAndHttpHost());
+        $origin = trim((string) $request->headers->get('Origin', ''));
+        if ($origin !== '') {
+            if (strtolower($origin) === 'null') {
+                return false;
+            }
+
+            return $this->extractAuthority($origin) === $expectedAuthority;
+        }
+
+        $referer = trim((string) $request->headers->get('Referer', ''));
+        if ($referer === '' || (str_starts_with($referer, '/') && !str_starts_with($referer, '//'))) {
+            return true;
+        }
+
+        return $this->extractAuthority($referer) === $expectedAuthority;
+    }
+
+    private function extractAuthority(string $url): ?string
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts) || !is_string($parts['scheme'] ?? null) || !is_string($parts['host'] ?? null)) {
+            return null;
+        }
+
+        $originAuthority = strtolower($parts['scheme']) . '://' . strtolower($parts['host']);
+        if (isset($parts['port'])) {
+            $originAuthority .= ':' . $parts['port'];
+        }
+
+        return $originAuthority;
     }
 
     private function findFormBlock(PageKey $pageKey, string $blockId, Request $request): ?BlockInstance

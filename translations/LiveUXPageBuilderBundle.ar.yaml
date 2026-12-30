@@ -57,6 +57,7 @@ page_builder:
     target_code: 'رمز الصفحة الهدف'
     target_locale: 'اللغة الهدف'
     target_theme: 'القالب الهدف'
+    target_channel: 'القناة الهدف'
     copy_page_btn: 'إنشاء نسخة من الصفحة'
     saved_sections: 'الأقسام المحفوظة'
     save_as_section: 'حفظ كقسم قابل لإعادة الاستخدام'

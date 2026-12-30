@@ -13,8 +13,13 @@ export default class extends Controller {
 
     connect() {
         this.draggedBlockId = null;
-        this._pendingAction = Promise.resolve();
+        this._liveComponent = null;
         this._copyOriginalLabel = '';
+        getComponent(this.element).then((component) => {
+            if (this.element.isConnected) {
+                this._liveComponent = component;
+            }
+        }).catch(() => {});
         this._beforeUnloadHandler = (event) => {
             if (!this.element.isConnected) {
                 return;
@@ -36,9 +41,30 @@ export default class extends Controller {
         this._activateHandler = () => {
             lastActiveEditor = this.element;
         };
+        // Safari/WebKit does not blur focused inputs on button clicks; commit non-model fields before any button/link action fires
+        this._captureCommitHandler = (event) => {
+            if (!(event.target instanceof Element)) {
+                return;
+            }
+            const trigger = event.target.closest('button, a');
+            if (!trigger || !this.element.contains(trigger)) {
+                return;
+            }
+            const active = document.activeElement;
+            if (
+                active instanceof HTMLElement
+                && active !== trigger
+                && this.element.contains(active)
+                && !active.closest('[data-live-ignore], .pb-menu-modal-backdrop')
+                && active.matches('input:not([data-model]), textarea:not([data-model]), select:not([data-model])')
+            ) {
+                active.blur();
+            }
+        };
         this._keyHandler = (event) => this.onKeydown(event);
         this.element.addEventListener('focusin', this._activateHandler);
         this.element.addEventListener('pointerdown', this._activateHandler);
+        this.element.addEventListener('pointerdown', this._captureCommitHandler, true);
         window.addEventListener('beforeunload', this._beforeUnloadHandler);
         document.addEventListener('turbo:before-visit', this._turboBeforeVisitHandler);
         window.addEventListener('keydown', this._keyHandler);
@@ -48,6 +74,9 @@ export default class extends Controller {
         if (this._activateHandler) {
             this.element.removeEventListener('focusin', this._activateHandler);
             this.element.removeEventListener('pointerdown', this._activateHandler);
+        }
+        if (this._captureCommitHandler) {
+            this.element.removeEventListener('pointerdown', this._captureCommitHandler, true);
         }
         if (lastActiveEditor === this.element) {
             lastActiveEditor = null;
@@ -77,22 +106,86 @@ export default class extends Controller {
             this._prevBodyOverflow = null;
         }
         this._prevFocusEl = null;
+        this._liveComponent = null;
+    }
+
+    _cssEscape(val) {
+        const str = String(val ?? '');
+
+        return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+            ? CSS.escape(str)
+            : str.replace(/([^\w-])/g, '\\$1');
     }
 
     _byId(id) {
         if (!id) {
             return null;
         }
-        const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
-            ? CSS.escape(id)
-            : id.replace(/([^\w-])/g, '\\$1');
 
-        return this.element.querySelector(`#${escaped}`);
+        return this.element.querySelector(`#${this._cssEscape(id)}`);
+    }
+
+    _controlBaseId(id) {
+        return typeof id === 'string' && id !== '' ? id.replace(/-r\d+-c\d+$/, '') : '';
+    }
+
+    _findByControlBaseId(baseId) {
+        if (!baseId) {
+            return null;
+        }
+        const escaped = this._cssEscape(`${baseId}-r`);
+
+        return Array.from(this.element.querySelectorAll(`[id^="${escaped}"]`))
+            .find((el) => this._controlBaseId(el.id) === baseId) || null;
+    }
+
+    _resolveControlById(id) {
+        if (!id) {
+            return null;
+        }
+
+        return this._byId(id) || this._findByControlBaseId(this._controlBaseId(id));
     }
 
     _visibleFocusables(root) {
-        return Array.from(root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-            .filter((el) => el instanceof HTMLElement && el.offsetParent !== null);
+        const selector = [
+            'a[href]:not([tabindex="-1"])',
+            'button:not(:disabled):not([tabindex="-1"])',
+            'input:not([type="hidden"]):not(:disabled):not([tabindex="-1"])',
+            'select:not(:disabled):not([tabindex="-1"])',
+            'textarea:not(:disabled):not([tabindex="-1"])',
+            'details > summary:first-of-type:not([tabindex="-1"])',
+            '[contenteditable]:not([contenteditable="false"]):not([tabindex="-1"])',
+            '[tabindex]:not([tabindex="-1"]):not(:disabled)',
+        ].join(', ');
+
+        return Array.from(root.querySelectorAll(selector)).filter((el) => {
+            if (!(el instanceof HTMLElement) || el.closest('[hidden], [inert], [aria-hidden="true"]') !== null) {
+                return false;
+            }
+            const closedDetails = el.closest('details:not([open])');
+            if (closedDetails !== null && !(el.tagName === 'SUMMARY' && el.parentElement === closedDetails)) {
+                return false;
+            }
+            const style = window.getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+                return false;
+            }
+
+            return el.getClientRects().length > 0;
+        });
+    }
+
+    async _commitActiveField() {
+        const active = document.activeElement;
+        if (
+            active instanceof HTMLElement
+            && this.element.contains(active)
+            && (active.isContentEditable || active.matches('input, textarea, select'))
+        ) {
+            active.blur();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        }
     }
 
     _isVisibleModal(modal) {
@@ -142,21 +235,28 @@ export default class extends Controller {
             this._prevFocusEl.focus();
         }
         this._prevFocusEl = null;
+        this._liveComponent = null;
     }
 
-    _callAction(name, params = {}) {
-        const run = async () => {
-            try {
-                const component = await getComponent(this.element);
-                await component.action(name, params);
-            } catch (_) {
-                // LiveComponent displays server-side error/permission state
+    async _callAction(name, params = {}) {
+        const active = document.activeElement;
+        const activeBaseId = (active instanceof HTMLElement && this.element.contains(active) && active.id)
+            ? this._controlBaseId(active.id)
+            : '';
+        try {
+            const component = this._liveComponent || await getComponent(this.element);
+            this._liveComponent = component;
+            // Invoke component.action synchronously so LiveComponent queues Stimulus actions and data-action="live#action" clicks in exact FIFO order
+            await component.action(name, params);
+        } catch (_) {
+            // LiveComponent displays server-side error/permission state
+        }
+        if (activeBaseId && (!document.activeElement || document.activeElement === document.body)) {
+            const replacement = this._findByControlBaseId(activeBaseId);
+            if (replacement instanceof HTMLElement) {
+                replacement.focus({ preventScroll: true });
             }
-        };
-
-        this._pendingAction = (this._pendingAction || Promise.resolve()).then(run, run);
-
-        return this._pendingAction;
+        }
     }
 
     /**
@@ -182,6 +282,10 @@ export default class extends Controller {
         if (modalBackdrop) {
             if (key === 'escape') {
                 event.preventDefault();
+                if (isTyping && document.activeElement instanceof HTMLElement && modalBackdrop.contains(document.activeElement)) {
+                    document.activeElement.blur();
+                    return;
+                }
                 await this._callAction('closeMenuEditor');
                 return;
             }
@@ -217,10 +321,7 @@ export default class extends Controller {
 
         if (mod && key === 's') {
             event.preventDefault();
-            if (isTyping && document.activeElement instanceof HTMLElement) {
-                document.activeElement.blur();
-                await new Promise((resolve) => setTimeout(resolve, 0));
-            }
+            await this._commitActiveField();
             await this._callAction('saveDraft');
             return;
         }
@@ -239,7 +340,7 @@ export default class extends Controller {
 
     onDragStart(event) {
         const el = event.currentTarget;
-        if (el.getAttribute('draggable') === 'false' || (event.target instanceof Element && event.target.closest('input, textarea, select, button, a'))) {
+        if (el.getAttribute('draggable') === 'false' || (event.target instanceof Element && event.target.closest('input, textarea, select, button, a:not([data-pb-editor-inert="1"])'))) {
             event.preventDefault();
             return;
         }
@@ -367,7 +468,7 @@ export default class extends Controller {
     async onImportJson(event) {
         const btn = event.currentTarget;
         const targetId = btn.dataset.sourceId;
-        const textarea = this._byId(targetId);
+        const textarea = this._resolveControlById(targetId);
         if (!textarea) {
             return;
         }
@@ -399,7 +500,8 @@ export default class extends Controller {
         if (!blockId) {
             return;
         }
-        const target = this.element.querySelector(`[data-block-id="${CSS.escape(blockId)}"], [data-pb-child-id="${CSS.escape(blockId)}"]`);
+        const escaped = this._cssEscape(blockId);
+        const target = this.element.querySelector(`[data-block-id="${escaped}"], [data-pb-child-id="${escaped}"]`);
         if (target) {
             const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
@@ -418,6 +520,7 @@ export default class extends Controller {
             return;
         }
 
+        await this._commitActiveField();
         await this._callAction('selectBlock', { blockId });
     }
 
@@ -429,14 +532,17 @@ export default class extends Controller {
             return;
         }
 
+        const baseId = this._controlBaseId(input.id);
+
         const applyPicked = (file) => {
             const picked = Array.isArray(file) ? file[0] : file;
             const path = picked?.url || picked?.relativePath || picked?.path || '';
             if (!path) {
                 return;
             }
-            input.value = path;
-            input.dispatchEvent(new Event('change', { bubbles: true }));
+            const targetInput = input.isConnected ? input : (this._findByControlBaseId(baseId) || input);
+            targetInput.value = path;
+            targetInput.dispatchEvent(new Event('change', { bubbles: true }));
         };
 
         const openFn = window.LiveUXFileManager?.open || window.LiveUXFileManager?.openPicker;
@@ -483,6 +589,7 @@ export default class extends Controller {
             return;
         }
 
+        await this._commitActiveField();
         await this._callAction('selectBlock', { blockId });
     }
 
@@ -500,9 +607,20 @@ export default class extends Controller {
         await this._callAction('updatePageMeta', { key, value });
     }
 
+    async onSaveDraft() {
+        await this._commitActiveField();
+        await this._callAction('saveDraft');
+    }
+
+    async onPublish() {
+        await this._commitActiveField();
+        await this._callAction('publish');
+    }
+
     async onSchedulePublish(event) {
         const sourceId = event.currentTarget.dataset.sourceId;
-        const input = this._byId(sourceId);
+        await this._commitActiveField();
+        const input = this._resolveControlById(sourceId);
         if (!input) {
             return;
         }
@@ -512,14 +630,17 @@ export default class extends Controller {
 
     async onCopyPage(event) {
         const btn = event.currentTarget;
+        await this._commitActiveField();
         const codeEl = this._byId(btn.dataset.codeId);
         const localeEl = this._byId(btn.dataset.localeId);
         const themeEl = this._byId(btn.dataset.themeId);
+        const channelEl = this._byId(btn.dataset.channelId);
 
         await this._callAction('copyPage', {
             targetCode: String(codeEl?.value ?? ''),
             targetLocale: String(localeEl?.value ?? ''),
             targetTheme: String(themeEl?.value ?? ''),
+            targetChannel: String(channelEl?.value ?? ''),
         });
     }
 
@@ -543,51 +664,66 @@ export default class extends Controller {
     async onCopyText(event) {
         const btn = event.currentTarget;
         const sourceId = btn.dataset.copySource;
-        const input = this._byId(sourceId);
+        const input = this._resolveControlById(sourceId);
         if (!input) {
             return;
         }
         const text = String(input.value ?? '');
-        try {
-            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        let copied = false;
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            try {
                 await navigator.clipboard.writeText(text);
-            } else {
-                input.select();
-                document.execCommand('copy');
+                copied = true;
+            } catch (_) {
+                // Fall back to execCommand('copy') below
             }
-            if (this._copyTimer) {
-                window.clearTimeout(this._copyTimer);
-                if (this._copyBtn && this._copyBtn !== btn && this._copyBtn.isConnected && (this._copyBtn.textContent || '').startsWith('✓') && this._copyOriginalLabel) {
-                    this._copyBtn.textContent = this._copyOriginalLabel;
-                }
-            }
-            const originalLabel = (this._copyBtn === btn && this._copyOriginalLabel)
-                ? this._copyOriginalLabel
-                : (btn.textContent || '');
-            this._copyOriginalLabel = originalLabel;
-            btn.textContent = `✓ ${btn.dataset.copiedLabel || 'Copied!'}`;
-            this._copyBtn = btn;
-            this._copyTimer = window.setTimeout(() => {
-                if (btn.isConnected && (btn.textContent || '').startsWith('✓') && originalLabel) {
-                    btn.textContent = originalLabel;
-                }
-                if (this._copyBtn === btn) {
-                    this._copyBtn = null;
-                    this._copyOriginalLabel = '';
-                }
-                this._copyTimer = null;
-            }, 1600);
-        } catch (_) {
-            input.select();
         }
+        if (!copied) {
+            input.select();
+            try {
+                copied = document.execCommand('copy');
+            } catch (_) {
+                copied = false;
+            }
+        }
+        if (!copied) {
+            input.select();
+            return;
+        }
+
+        if (this._copyTimer) {
+            window.clearTimeout(this._copyTimer);
+            if (this._copyBtn && this._copyBtn !== btn && this._copyBtn.isConnected && (this._copyBtn.textContent || '').startsWith('✓') && this._copyOriginalLabel) {
+                this._copyBtn.textContent = this._copyOriginalLabel;
+            }
+        }
+        const originalLabel = (this._copyBtn === btn && this._copyOriginalLabel)
+            ? this._copyOriginalLabel
+            : (btn.textContent || '');
+        this._copyOriginalLabel = originalLabel;
+        btn.textContent = `✓ ${btn.dataset.copiedLabel || 'Copied!'}`;
+        this._copyBtn = btn;
+        this._copyTimer = window.setTimeout(() => {
+            if (btn.isConnected && (btn.textContent || '').startsWith('✓') && originalLabel) {
+                btn.textContent = originalLabel;
+            }
+            if (this._copyBtn === btn) {
+                this._copyBtn = null;
+                this._copyOriginalLabel = '';
+            }
+            this._copyTimer = null;
+        }, 1600);
     }
 
     async onCreateMenu(event) {
+        if (event.isComposing || event.keyCode === 229) {
+            return;
+        }
         event.preventDefault();
         const el = event.currentTarget;
         const blockId = el.dataset.blockId;
         const inputId = el.dataset.inputId;
-        const input = this._byId(inputId);
+        const input = this._resolveControlById(inputId);
         const name = String(input?.value ?? '').trim();
         if (!blockId || !name) {
             input?.focus();

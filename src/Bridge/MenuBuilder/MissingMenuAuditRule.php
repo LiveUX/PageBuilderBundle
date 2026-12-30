@@ -50,7 +50,7 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterfa
     public function audit(PageKey $pageKey, array $blocks): array
     {
         $issues = [];
-        $locale = $pageKey->locale !== 'default' ? $pageKey->locale : null;
+        $locale = MenuBuilderStudioBridge::normalizeMenuLocale($pageKey->locale);
         $this->inspectBlocks($locale, $blocks, $issues);
 
         return $issues;
@@ -70,21 +70,39 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterfa
             if (!$block->active) {
                 continue;
             }
-            if ($block->type === MenuBlock::BLOCK_TYPE) {
-                $issue = $this->auditMenuBlock($locale, $block);
+            $effectiveBlock = $this->upgradeBlock($block);
+            if ($effectiveBlock->type === MenuBlock::BLOCK_TYPE) {
+                $issue = $this->auditMenuBlock($locale, $effectiveBlock);
                 if ($issue !== null) {
                     $issues[] = $issue;
                 }
             }
 
-            $definedSlots = $this->resolveDefinedSlots($block);
-            foreach ($block->slots as $slotName => $children) {
+            $definedSlots = $this->resolveDefinedSlots($effectiveBlock);
+            foreach ($effectiveBlock->slots as $slotName => $children) {
                 if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
                     continue;
                 }
                 $this->inspectBlocks($locale, $children, $issues, $depth + 1);
             }
         }
+    }
+
+    private function upgradeBlock(BlockInstance $block): BlockInstance
+    {
+        if ($this->blockRegistry === null || !$this->blockRegistry->has($block->type)) {
+            return $block;
+        }
+        $handler = $this->blockRegistry->get($block->type);
+        if (!$handler instanceof BlockUpgraderInterface) {
+            return $block;
+        }
+        $meta = $this->blockRegistry->getMetadata($block->type);
+        if ($meta === null || $block->schemaVersion >= $meta->schemaVersion) {
+            return $block;
+        }
+
+        return $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
     }
 
     /**
@@ -99,15 +117,8 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterfa
         if (!$handler instanceof SlotContainerInterface) {
             return null;
         }
-        $effectiveBlock = $block;
-        if ($handler instanceof BlockUpgraderInterface) {
-            $meta = $this->blockRegistry->getMetadata($block->type);
-            if ($meta !== null && $block->schemaVersion < $meta->schemaVersion) {
-                $effectiveBlock = $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
-            }
-        }
 
-        return array_keys($handler->getSlotDefinitions($effectiveBlock));
+        return array_keys($handler->getSlotDefinitions($block));
     }
 
     private function auditMenuBlock(?string $locale, BlockInstance $block): ?AuditIssue
@@ -119,6 +130,20 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterfa
                 code: 'menu_not_selected',
                 message: $this->t('page_builder.nav.audit_not_selected', 'Navigation Menu block has no menu selected.'),
                 blockId: $block->id,
+            );
+        }
+
+        if (!MenuBuilderStudioBridge::isValidMenuCode($menuCode, 120)) {
+            return new AuditIssue(
+                severity: AuditIssue::SEVERITY_ERROR,
+                code: 'missing_menu',
+                message: $this->t(
+                    'page_builder.nav.audit_missing',
+                    'Referenced MenuBuilder menu "%code%" does not exist.',
+                    ['%code%' => $menuCode],
+                ),
+                blockId: $block->id,
+                meta: ['menuCode' => $menuCode],
             );
         }
 
@@ -151,7 +176,7 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterfa
             );
         }
 
-        if ($menu->items === []) {
+        if (!$this->hasVisibleItem($menu->items)) {
             return new AuditIssue(
                 severity: AuditIssue::SEVERITY_WARNING,
                 code: 'empty_menu',
@@ -168,6 +193,20 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterfa
         return null;
     }
 
+    /**
+     * @param list<\LiveUX\MenuBuilderBundle\Model\MenuItemNode> $items
+     */
+    private function hasVisibleItem(array $items): bool
+    {
+        foreach ($items as $item) {
+            if ($item->visible) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function resolveMenu(string $menuCode, ?string $locale): ?MenuDefinition
     {
         $cacheKey = $menuCode . "\0" . ($locale ?? '');
@@ -177,8 +216,14 @@ final class MissingMenuAuditRule implements PageAuditRuleInterface, ResetInterfa
 
         try {
             $found = $this->menuStorage->find($menuCode, $locale);
+            if ($found !== null && ($found->metadata['neverPublished'] ?? false) === true) {
+                $found = null;
+            }
             if ($found === null && $locale !== null) {
-                $found = $this->menuStorage->find($menuCode, null);
+                $fallback = $this->menuStorage->find($menuCode, null);
+                if ($fallback !== null && ($fallback->metadata['neverPublished'] ?? false) !== true) {
+                    $found = $fallback;
+                }
             }
         } catch (\Throwable) {
             return null;

@@ -163,7 +163,7 @@ final class BlockIntegrityAuditRule implements PageAuditRuleInterface, ResetInte
             && !str_contains($trimmed, ':')
             && !str_contains($trimmed, '..')
             && !str_contains($trimmed, '\\')
-            && preg_match('/[\x00-\x1F\x7F]/', $trimmed) !== 1
+            && preg_match('/[\x00-\x1F\x7F<>"\'`]/', $trimmed) !== 1
         ) {
             return '/' . $trimmed;
         }

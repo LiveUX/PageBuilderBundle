@@ -42,8 +42,15 @@ final class StudioController extends AbstractController
             if ($this->csrfTokenManager !== null && !$this->csrfTokenManager->isTokenValid(new CsrfToken(self::CSRF_OPEN_PAGE, $token))) {
                 throw $this->createAccessDeniedException('Invalid CSRF token.');
             }
+            if ($this->csrfTokenManager === null && !$this->isSameOriginPost($request)) {
+                throw $this->createAccessDeniedException('Cross-origin POST rejected.');
+            }
 
-            $code = PageKey::sanitizeSegment(is_scalar($post['code'] ?? null) ? (string) $post['code'] : '', '', 64);
+            $rawCode = is_scalar($post['code'] ?? null) ? trim((string) $post['code']) : '';
+            if (str_starts_with(strtolower($rawCode), '__pb_')) {
+                throw $this->createNotFoundException('Reserved internal PageBuilder key.');
+            }
+            $code = PageKey::sanitizeSegment($rawCode, '', 64);
             $locale = PageKey::sanitizeSegment(is_scalar($post['locale'] ?? null) ? (string) $post['locale'] : 'default', 'default', 24);
             $theme = PageKey::sanitizeSegment(is_scalar($post['theme'] ?? null) ? (string) $post['theme'] : 'default', 'default', 48);
             $channel = PageKey::sanitizeSegment(is_scalar($post['channel'] ?? null) ? (string) $post['channel'] : 'default', 'default', 48);
@@ -68,6 +75,10 @@ final class StudioController extends AbstractController
     public function edit(string $code, Request $request): Response
     {
         $this->guardAnyPermission([PageBuilderPermissions::VIEW, PageBuilderPermissions::EDIT_DRAFT]);
+
+        if (str_starts_with(strtolower(trim($code)), '__pb_')) {
+            throw $this->createNotFoundException('Reserved internal PageBuilder key.');
+        }
 
         $query = $request->query->all();
         $safeCode = PageKey::sanitizeSegment($code, 'home', 64);
@@ -127,5 +138,45 @@ final class StudioController extends AbstractController
         }
 
         throw $this->createAccessDeniedException(sprintf('Missing permission: %s', implode(' or ', $permissions)));
+    }
+
+    private function isSameOriginPost(Request $request): bool
+    {
+        $secFetchSite = strtolower(trim((string) $request->headers->get('Sec-Fetch-Site', '')));
+        if ($secFetchSite !== '' && !in_array($secFetchSite, ['same-origin', 'none'], true)) {
+            return false;
+        }
+
+        $expectedAuthority = strtolower($request->getSchemeAndHttpHost());
+        $origin = trim((string) $request->headers->get('Origin', ''));
+        if ($origin !== '') {
+            if (strtolower($origin) === 'null') {
+                return false;
+            }
+
+            return $this->extractAuthority($origin) === $expectedAuthority;
+        }
+
+        $referer = trim((string) $request->headers->get('Referer', ''));
+        if ($referer === '' || (str_starts_with($referer, '/') && !str_starts_with($referer, '//'))) {
+            return true;
+        }
+
+        return $this->extractAuthority($referer) === $expectedAuthority;
+    }
+
+    private function extractAuthority(string $url): ?string
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts) || !is_string($parts['scheme'] ?? null) || !is_string($parts['host'] ?? null)) {
+            return null;
+        }
+
+        $authority = strtolower($parts['scheme']) . '://' . strtolower($parts['host']);
+        if (isset($parts['port'])) {
+            $authority .= ':' . $parts['port'];
+        }
+
+        return $authority;
     }
 }

@@ -13,8 +13,22 @@ export default class extends Controller {
         this._syncQueued = false;
         const handler = () => {
             this.activeIndex = -1;
+            if (
+                this.hasInputTarget
+                && this.inputTarget.getAttribute('aria-expanded') === 'false'
+                && this._justSelected
+            ) {
+                this._justSelected = false;
+                this.inputTarget.value = '';
+            }
             this.scheduleSyncHighlight();
         };
+        this._onOutsidePointerDown = (event) => {
+            if (event.target instanceof Node && !this.element.contains(event.target)) {
+                this._dismissDropdown();
+            }
+        };
+        document.addEventListener('pointerdown', this._onOutsidePointerDown, { passive: true });
         this._onRenderFinished = handler;
         getComponent(this.element).then((component) => {
             if (this._onRenderFinished !== handler || !this.element.isConnected || typeof component?.on !== 'function') {
@@ -26,6 +40,10 @@ export default class extends Controller {
     }
 
     disconnect() {
+        if (this._onOutsidePointerDown) {
+            document.removeEventListener('pointerdown', this._onOutsidePointerDown);
+            this._onOutsidePointerDown = null;
+        }
         if (this._liveComponent && typeof this._liveComponent.off === 'function' && this._onRenderFinished) {
             this._liveComponent.off('render:finished', this._onRenderFinished);
         }
@@ -63,6 +81,9 @@ export default class extends Controller {
     }
 
     onKeydown(event) {
+        if (event.isComposing || event.keyCode === 229) {
+            return;
+        }
         const options = this.optionTargets;
         if (event.key === 'Escape') {
             this.activeIndex = -1;
@@ -97,9 +118,44 @@ export default class extends Controller {
             event.preventDefault();
             const chosen = options[this.activeIndex];
             this.activeIndex = -1;
+            this._justSelected = true;
+            if (this.hasInputTarget) {
+                this.inputTarget.value = '';
+            }
             this.syncHighlight();
             chosen.click();
         }
+    }
+
+    onFocusOut(event) {
+        // Only dismiss on keyboard focus transfers to an element outside the picker;
+        // Safari button clicks & scrollbar drags report relatedTarget === null and are handled by _onOutsidePointerDown.
+        if (event.relatedTarget instanceof Node && !this.element.contains(event.relatedTarget)) {
+            this._dismissDropdown();
+        }
+    }
+
+    _dismissDropdown() {
+        this.activeIndex = -1;
+        this.syncHighlight();
+        if (this.hasInputTarget && this.inputTarget.getAttribute('aria-expanded') === 'true' && this.inputTarget.value !== '') {
+            this.inputTarget.value = '';
+            this.inputTarget.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+
+    onOptionPointerDown(event) {
+        // Keep focus inside inputTarget across mouse/touch clicks and avoid premature focusout
+        event.preventDefault();
+    }
+
+    onOptionClick() {
+        this.activeIndex = -1;
+        this._justSelected = true;
+        if (this.hasInputTarget) {
+            this.inputTarget.value = '';
+        }
+        this.syncHighlight();
     }
 
     onHoverOption(event) {

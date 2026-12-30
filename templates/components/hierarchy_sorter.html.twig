@@ -2,6 +2,7 @@
     {{ attributes.defaults({
         'data-controller': 'liveux--page-builder--hierarchy-sorter',
         'data-prompt-cover': pb_trans('page_builder.prompt_cover_url', 'Cover image URL or path:'),
+        'data-picker-profile': this.mediaPickerProfile,
         'class': 'pb-root pb-hierarchy-wrap',
     }) }}
 >
@@ -113,6 +114,7 @@
                                     type="button"
                                     class="pb-vcat-cover-btn"
                                     data-node-id="{{ node.id }}"
+                                    data-current-cover="{{ node.imageUrl ?? '' }}"
                                     data-action="click->liveux--page-builder--hierarchy-sorter#editCover"
                                 >
                                     {{ pb_trans('page_builder.hierarchy.change_cover', 'Change Cover') }}
@@ -129,6 +131,7 @@
                             <div class="pb-vcat-actions">
                                 <label class="pb-check-label">
                                     <input
+                                        id="pb-vcat-vis-{{ provider|replace({':': '-', '/': '-', ' ': '-'}) }}-{{ node.id }}-r{{ stateRevision }}"
                                         type="checkbox"
                                         {% if node.visible %}checked{% endif %}
                                         data-action="live#action"
@@ -138,6 +141,32 @@
                                     />
                                     <span>Visible</span>
                                 </label>
+                                {% if not isFiltered %}
+                                    <span class="pb-drawer-slot-btns">
+                                        <button
+                                            type="button"
+                                            class="pb-mini-btn"
+                                            title="{{ pb_trans('page_builder.move_up', 'Move up') }}"
+                                            aria-label="{{ pb_trans('page_builder.move_up', 'Move up') }} {{ node.title }}"
+                                            {% if loop.first %}disabled{% endif %}
+                                            data-action="live#action"
+                                            data-live-action-param="moveStep"
+                                            data-live-node-id-param="{{ node.id }}"
+                                            data-live-step-param="-1"
+                                        >↑</button>
+                                        <button
+                                            type="button"
+                                            class="pb-mini-btn"
+                                            title="{{ pb_trans('page_builder.move_down', 'Move down') }}"
+                                            aria-label="{{ pb_trans('page_builder.move_down', 'Move down') }} {{ node.title }}"
+                                            {% if loop.last %}disabled{% endif %}
+                                            data-action="live#action"
+                                            data-live-action-param="moveStep"
+                                            data-live-node-id-param="{{ node.id }}"
+                                            data-live-step-param="1"
+                                        >↓</button>
+                                    </span>
+                                {% endif %}
                                 {% if node.childrenCount > 0 %}
                                     <button
                                         type="button"

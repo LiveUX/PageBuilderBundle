@@ -35,21 +35,24 @@ final class PageBuilderAssetUsageChecker implements AssetUsageCheckerInterface
         $seen = [];
         $refs = [];
 
-        foreach ($candidates as $candidate) {
-            foreach ($this->pageManager->findUsages('media', $candidate, $isFolder) as $usage) {
-                $dedupeKey = $usage->pageKey . '|' . $usage->status . '|' . $usage->blockId;
-                if (isset($seen[$dedupeKey])) {
-                    continue;
-                }
-                $seen[$dedupeKey] = true;
-
-                $refs[] = new AssetUsageReference(
-                    label: sprintf('%s (%s) > %s', $usage->pageKey, $usage->status, $usage->blockType),
-                    type: 'PageBuilder',
-                    entityId: $usage->pageKey . '#' . $usage->blockId,
-                    editUrl: $this->resolveEditUrl($usage->pageKey),
-                );
+        foreach ($this->pageManager->findUsagesMany('media', $candidates, $isFolder) as $usage) {
+            $dedupeKey = $usage->pageKey . '|' . $usage->status . '|' . $usage->blockId;
+            if (isset($seen[$dedupeKey])) {
+                continue;
             }
+            $seen[$dedupeKey] = true;
+
+            $parsedKey = PageKey::fromString($usage->pageKey);
+            $label = $parsedKey->isInternal()
+                ? sprintf('Saved Sections > %s', $usage->blockType)
+                : sprintf('%s (%s) > %s', $usage->pageKey, $usage->status, $usage->blockType);
+
+            $refs[] = new AssetUsageReference(
+                label: $label,
+                type: 'PageBuilder',
+                entityId: $usage->pageKey . '#' . $usage->blockId,
+                editUrl: $this->resolveEditUrl($usage->pageKey),
+            );
         }
 
         return $refs;
@@ -60,17 +63,43 @@ final class PageBuilderAssetUsageChecker implements AssetUsageCheckerInterface
      */
     private function buildCandidateRefIds(VolumeConfig $volume, string $path): array
     {
-        $rel = ltrim(trim($path), '/');
-        $candidates = [];
-        if ($rel !== '') {
-            $candidates[$rel] = $rel;
+        $rel = trim(trim($path), '/');
+        if ($rel === '') {
+            return [];
         }
 
+        $encodedRel = implode('/', array_map('rawurlencode', explode('/', $rel)));
+        $spaceEncodedRel = str_replace([' ', ','], ['%20', '%2C'], $rel);
+
+        $variants = array_values(array_unique(array_filter(
+            [$rel, $encodedRel, $spaceEncodedRel],
+            static fn (string $v): bool => $v !== '',
+        )));
+
         $prefix = trim($volume->urlPrefix ?? '');
-        if ($prefix !== '') {
-            $prefixed = ltrim(rtrim($prefix, '/') . ($rel !== '' ? '/' . $rel : ''), '/');
-            if ($prefixed !== '') {
-                $candidates[$prefixed] = $prefixed;
+        $cleanPrefix = trim($prefix, '/');
+        $prefixes = [];
+        if ($cleanPrefix !== '') {
+            $prefixes[] = $cleanPrefix;
+            if (preg_match('~^https?://~i', $cleanPrefix) === 1) {
+                $urlPath = trim((string) parse_url($cleanPrefix, PHP_URL_PATH), '/');
+                if ($urlPath !== '' && $urlPath !== $cleanPrefix) {
+                    $prefixes[] = $urlPath;
+                } elseif ($urlPath === '') {
+                    $prefixes[] = '';
+                }
+            }
+        } else {
+            $prefixes[] = '';
+        }
+
+        $candidates = [];
+        foreach ($prefixes as $pfx) {
+            foreach ($variants as $variant) {
+                $candidate = $pfx !== '' ? $pfx . '/' . $variant : $variant;
+                if ($candidate !== '') {
+                    $candidates[$candidate] = $candidate;
+                }
             }
         }
 

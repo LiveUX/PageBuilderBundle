@@ -21,6 +21,7 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
     public const string CODE_ORPHAN_CTA = 'cta.orphan_label';
     public const string CODE_EMPTY_BLOCK = 'block.empty_content';
     public const string CODE_DUPLICATE_AB_KEY = 'ab_test.duplicate_key';
+    public const string CODE_EMPTY_SELECT_OPTIONS = 'form.empty_select_options';
 
     public function __construct(
         private readonly ?BlockRegistry $blockRegistry = null,
@@ -49,17 +50,20 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
             return;
         }
 
-        match ($block->type) {
-            'core.hero_slider' => $this->auditHeroSlider($block, $issues),
-            'core.image_banner' => $this->auditImageBanner($block, $issues),
-            'core.cta' => $this->auditCta($block, $issues),
-            'core.logo_cloud' => $this->auditLogoCloud($block, $issues),
-            'core.ab_test' => $this->auditAbTest($block, $issues, $seenAbKeys),
+        $effectiveBlock = $this->withSchemaDefaults($this->upgradeBlock($block));
+
+        match ($effectiveBlock->type) {
+            'core.hero_slider' => $this->auditHeroSlider($effectiveBlock, $issues),
+            'core.image_banner' => $this->auditImageBanner($effectiveBlock, $issues),
+            'core.cta' => $this->auditCta($effectiveBlock, $issues),
+            'core.logo_cloud' => $this->auditLogoCloud($effectiveBlock, $issues),
+            'core.ab_test' => $this->auditAbTest($effectiveBlock, $issues, $seenAbKeys),
+            'core.form' => $this->auditForm($effectiveBlock, $issues),
             default => null,
         };
 
-        $definedSlots = $this->resolveDefinedSlots($block);
-        foreach ($block->slots as $slotName => $children) {
+        $definedSlots = $this->resolveDefinedSlots($effectiveBlock);
+        foreach ($effectiveBlock->slots as $slotName => $children) {
             if ($definedSlots !== null && !in_array($slotName, $definedSlots, true)) {
                 continue;
             }
@@ -67,6 +71,42 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
                 $this->inspectBlock($child, $issues, $seenAbKeys, $depth + 1);
             }
         }
+    }
+
+    private function upgradeBlock(BlockInstance $block): BlockInstance
+    {
+        if ($this->blockRegistry === null || !$this->blockRegistry->has($block->type)) {
+            return $block;
+        }
+        $handler = $this->blockRegistry->get($block->type);
+        if (!$handler instanceof BlockUpgraderInterface) {
+            return $block;
+        }
+        $meta = $this->blockRegistry->getMetadata($block->type);
+        if ($meta === null || $block->schemaVersion >= $meta->schemaVersion) {
+            return $block;
+        }
+
+        return $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
+    }
+
+    private function withSchemaDefaults(BlockInstance $block): BlockInstance
+    {
+        if ($this->blockRegistry === null || !$this->blockRegistry->has($block->type)) {
+            return $block;
+        }
+
+        $defaults = $this->blockRegistry->get($block->type)->getDefaultData();
+        if ($defaults === []) {
+            return $block;
+        }
+
+        $merged = $defaults;
+        foreach ($block->data as $k => $v) {
+            $merged[$k] = $v;
+        }
+
+        return $merged === $block->data ? $block : $block->withData($merged);
     }
 
     /**
@@ -81,15 +121,34 @@ final class MediaAndCtaAuditRule implements PageAuditRuleInterface
         if (!$handler instanceof SlotContainerInterface) {
             return null;
         }
-        $effectiveBlock = $block;
-        if ($handler instanceof BlockUpgraderInterface) {
-            $meta = $this->blockRegistry->getMetadata($block->type);
-            if ($meta !== null && $block->schemaVersion < $meta->schemaVersion) {
-                $effectiveBlock = $block->withUpgradedData($handler->upgrade($block->data, $block->schemaVersion), $meta->schemaVersion);
+
+        return array_keys($handler->getSlotDefinitions($block));
+    }
+
+    /**
+     * @param list<AuditIssue> $issues
+     */
+    private function auditForm(BlockInstance $block, array &$issues): void
+    {
+        $fields = is_array($block->data['fields'] ?? null) ? $block->data['fields'] : [];
+        foreach ($fields as $idx => $item) {
+            if (!is_array($item) || self::scalarString($item['type'] ?? null) !== 'select') {
+                continue;
+            }
+            $opts = array_values(array_filter(
+                array_map('trim', explode(',', self::scalarString($item['options'] ?? null))),
+                static fn (string $v): bool => $v !== '',
+            ));
+            if ($opts === []) {
+                $label = self::scalarString($item['label'] ?? $item['name'] ?? null);
+                $issues[] = new AuditIssue(
+                    severity: AuditIssue::SEVERITY_WARNING,
+                    code: self::CODE_EMPTY_SELECT_OPTIONS,
+                    message: sprintf('Form select field "%s" (#%d) has no choices configured.', $label !== '' ? $label : 'select', (int) $idx + 1),
+                    blockId: $block->id,
+                );
             }
         }
-
-        return array_keys($handler->getSlotDefinitions($effectiveBlock));
     }
 
     /**
